@@ -1,0 +1,50 @@
+# Presupuestos de eventos — guía del proyecto
+
+Web interna de **Lucas Di Pardo** (DJ, Chivilcoy) y **Barisone Barbalace** (técnica para eventos: sonido, luces, pantallas LED, estructuras) para armar presupuestos y propuestas de montaje. La usan Lucas y sus socios (Matías Barisone, Juan Ignacio Barbalace). Todo en español rioplatense (vos, sin "che").
+
+- Publicada con **GitHub Pages** desde `main` (raíz): https://lucasdipardo.github.io/PresupuestosEventos/
+- Sin build ni dependencias locales: `index.html` (estructura + CSS) y `app.js` (toda la lógica, JS plano en un bloque `{ }`). Librerías por CDN, cargadas recién cuando se usan.
+- Fotos iniciales en `img/`; las que suben los usuarios van a Supabase Storage.
+
+## Secciones de la web
+| Sección | Qué hace |
+|---|---|
+| Presupuestos | Packs con líneas del catálogo (cantidad × precio, m² = ancho × alto), ajuste por descuento % o precio final, adicionales que no suman, fotos y armados adjuntos, vista previa A4 en vivo y PDF. |
+| Armados | Diseñador de montajes a escala en metros: pantallas LED (de a 0,5 m), escenarios, cabina DJ, Beam, cabezal strobo, strobo, spot, torres Layher, truss, persona de escala. Vistas frente / planta / costado / 3D, giro, PDF de planos sin precios, exportación `.glb` para Blender, "Pasar a presupuesto". |
+| Precios | Catálogo: categoría, unidad (unidad, m², metro, hora, evento, km), moneda USD/ARS, precio, costo interno, foto. Cotización del dólar en `settings/main.rate`. |
+| Fotos | Banco de fotos "Armados" / "Equipos". |
+| Marcas | Logo, colores, firma, Instagram y condiciones por marca (Lucas Di Pardo violeta; Barisone Barbalace blanco/gris con logo blanco). |
+| Usuarios | Emails habilitados (`members`). |
+
+## Datos (Supabase, proyecto "Presupuestos", ref `pirbfzakwgmfdywrsppt`, sa-east-1)
+- Tabla genérica `public.docs(col, id, data jsonb, updated_at)`, PK `(col,id)`. Colecciones: `items`, `photos`, `brands`, `quotes`, `layouts`, `salones`, `settings`.
+- `app.js` expone un adaptador tipo `db.collection(col).onSnapshot()` / `db.doc('col/id').set()|delete()` sobre esa tabla + Realtime (`postgres_changes` en `docs`).
+- `public.members(email)`: lista blanca. RLS en `docs`, `members` y Storage: solo usuarios autenticados cuyo email está en `members` (`public.is_member()`).
+- Triggers: `autoconfirm_member` (confirma el email al registrarse si está en `members`) y `confirm_existing_member` (confirma cuentas ya creadas al agregarlas).
+- Storage: bucket público `fotos` (escritura solo miembros). `blob(id)`: `img/...` o `https://` se usan tal cual; otro id = ruta en el bucket.
+- La clave en `app.js` es la *publishable* (pública por diseño); la seguridad está en RLS.
+
+## Modelo de un armado (`layouts`)
+`{id, name, client, brandId, notes, template, w, h, dep, els:[...]}` — `w` ancho, `h` alto, `dep` profundidad del espacio (m).
+Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
+- `x` desde la izquierda, `y` altura desde el piso, `z` desde el frente hacia atrás (0 = frente/boca), `w/h/d` ancho/alto/fondo, `ang` giro en el plano frontal (grados, horario).
+- Tipos `t`: `screen` (w,h múltiplos de 0,5; `label`), `stage`, `booth`, `light` (`kind`: beam, mstrobe, strobe, spot, wash, par), `tower`, `truss`, `person`.
+- Pantallas viejas con `cols/rows/rot` se convierten a metros con `normEl()`.
+- En 3D/glb: eje Y arriba, metros, el frente mira a +Z.
+
+## Presupuesto (`quotes`)
+`{title, client, contact, date, venue, brandId, status, currency, intro, packs:[{name, desc, rec, adj, adjVal, lines:[{itemId, name, unit, qty, w, h, price, cur, cost, note}]}], extras:[...], showExtraPrices, showLinePrices, photoIds, itemPhotos, layoutIds, conditions}`
+- Las líneas copian el precio al agregarse; "↻ Precios del catálogo" los refresca.
+
+## PDF
+html2canvas 1.4.1 + jsPDF 2.5.1 (cdnjs). Hojas `.a4` de 794×1123 px (apaisadas `.a4.land` 1123×794). Paginación: se agregan secciones y se pasa de hoja si `scrollHeight` desborda. html2canvas no soporta `object-fit`: las imágenes van como `background-image`. Evitar `background-clip:text`.
+
+## Convenciones
+- Todo valor de la base se escapa con `esc()` antes de entrar a HTML.
+- Guardado con debounce (`touch()` presupuestos, `layTouch()` armados). No volver a renderizar el formulario en el evento `change` de un input de texto: se pierde el click del botón que el usuario está tocando.
+- Commits en español; firmados con el co-autor de Claude cuando los hace Claude.
+- Probar cambios con una copia local que reemplaza `window.supabase` por un mock en memoria (Supabase no es accesible desde el sandbox de Claude).
+
+## Pendiente / ideas
+- Salones a escala (zonas rectangulares que forman L, barra fija, columnas, puertas) para ubicar armados y avisar techo / paredes / choques. Primer salón: Vallerga (Chivilcoy), con carpa exterior y deck Summit.
+- Recuperar contraseña: en Supabase → Authentication → URL Configuration, la Site URL tiene que ser la de GitHub Pages.

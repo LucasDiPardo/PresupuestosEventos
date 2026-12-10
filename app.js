@@ -255,7 +255,10 @@ const TNAME={screen:'Pantalla LED',stage:'Escenario',light:'Luz',truss:'Truss',t
 const half=v=>Math.max(.5,Math.round(num(v)*2)/2);
 /* pantallas viejas guardadas en módulos -> metros */
 function normEl(e){if(e.t==='screen'&&e.w==null&&e.cols!=null){e.w=e.cols*(e.rot?1:.5);e.h=e.rows*(e.rot?.5:1);delete e.cols;delete e.rows;delete e.rot}return e}
-function box(e){normEl(e);switch(e.t){case 'light':return e.kind==='strobe'?{w:.6,h:.22}:e.kind==='mstrobe'?{w:.6,h:.45}:{w:.4,h:.45};case 'person':return{w:.5,h:1.75};default:return{w:num(e.w)||1,h:num(e.h)||1}}}
+const DDEF={screen:.15,stage:2.4,booth:.7,truss:.3,tower:2,light:.4,person:.3};
+const dOf=e=>e.t==='light'||e.t==='person'?DDEF[e.t]:(num(e.d)||DDEF[e.t]||.5);
+function box(e){return{...box2(e),d:dOf(e)}}
+function box2(e){normEl(e);switch(e.t){case 'light':return e.kind==='strobe'?{w:.6,h:.22}:e.kind==='mstrobe'?{w:.6,h:.45}:{w:.4,h:.45};case 'person':return{w:.5,h:1.75};default:return{w:num(e.w)||1,h:num(e.h)||1}}}
 function layoutSum(L){const r={screens:[],m2:0,stages:[],stageM2:0,lights:{},trussM:0,towers:0,booths:0};
   for(const e of L.els||[]){const b=box(e);
     if(e.t==='screen'){const m2=b.w*b.h;r.screens.push({w:b.w,h:b.h,m2,label:e.label||''});r.m2+=m2}
@@ -300,22 +303,81 @@ function elSVG(e,selId){const b=box(e),x=num(e.x),y=-(num(e.y)+b.h),w=b.w,h=b.h,
   return `<g data-id="${esc(e.id)}"${tr}>${o.join('')}</g>`}
 let L_RAYS=true;
 const ORDER={tower:0,truss:1,stage:2,booth:3,screen:4,person:5,light:6};
-function layoutSVG(L,{sel=null,edit=false,fit=null}){const W=num(L.w)||12,H=num(L.h)||6,p=.7;
-  let sz='';if(fit){const a=(W+p*2)/(H+1.05),pw=Math.min(fit[0],fit[1]*a);sz=`width="${Math.round(pw)}" height="${Math.round(pw/a)}" style="width:${Math.round(pw)}px;height:${Math.round(pw/a)}px"`}
-  const vb=`${-p} ${-(H+.3)} ${W+p*2} ${H+.3+.75}`;const g=[];
-  g.push(`<rect x="${-p}" y="${-(H+.3)}" width="${W+p*2}" height="${H+1.05}" fill="#0b0c10"/>`);
-  for(let i=0;i<=Math.floor(W);i++)g.push(`<line x1="${i}" y1="${-H}" x2="${i}" y2="0" stroke="#1b1e27" stroke-width=".012"/><text x="${i}" y=".38" font-size=".2" fill="#6b7280" text-anchor="middle">${i}</text>`);
-  for(let j=1;j<=Math.floor(H);j++)g.push(`<line x1="0" y1="${-j}" x2="${W}" y2="${-j}" stroke="#1b1e27" stroke-width=".012"/><text x="-.15" y="${-j+.07}" font-size=".2" fill="#6b7280" text-anchor="end">${j}</text>`);
-  g.push(`<text x="${W}" y=".62" font-size=".18" fill="#6b7280" text-anchor="end">metros</text>`);
-  [...(L.els||[])].sort((a,b)=>ORDER[a.t]-ORDER[b.t]).forEach(e=>g.push(elSVG(e,sel)));
-  g.push(`<line x1="${-p}" y1="0" x2="${W+p}" y2="0" stroke="#71717a" stroke-width=".035"/>`);
+const VNAME={front:'Frente',top:'Planta (vista de arriba)',side:'Costado (vista lateral)'};
+const VAX={front:['x','y'],top:['x','z'],side:['z','y']};
+function spaceOf(L,v){const W=num(L.w)||12,H=num(L.h)||6,D=num(L.dep)||6;return v==='top'?[W,D]:v==='side'?[D,H]:[W,H]}
+function uvOf(e,v){const b=box(e),x=num(e.x),y=num(e.y),z=num(e.z);return v==='top'?{u:x,v:z,du:b.w,dv:b.d}:v==='side'?{u:z,v:y,du:b.d,dv:b.h}:{u:x,v:y,du:b.w,dv:b.h}}
+const FLAT={screen:['#101a30','#38bdf8'],stage:['#34343c','#8a8a95'],booth:['#1c1c22','#a1a1aa'],truss:['rgba(196,200,208,.08)','#c4c8d0'],tower:['rgba(160,160,170,.1)','#a3a3a3'],person:['#52525b','#71717a']};
+/* planta y costado: cada elemento como su caja vista desde ese lado */
+function elFlat(e,v,selId){const{u,v:vv,du,dv}=uvOf(e,v),x=u,y=-(vv+dv),o=[];const fs=n=>n.toFixed(3);
+  if(e.t==='light'){const col=(KINDS[e.kind]||KINDS.beam)[1];
+    if(v==='top')o.push(`<circle cx="${fs(x+du/2)}" cy="${fs(y+dv/2)}" r="${fs(Math.min(du,dv)/2)}" fill="#27272a" stroke="${col}" stroke-width=".035"/>`);
+    else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="#27272a" stroke="${col}" stroke-width=".03" rx=".04"/>`)}
+  else if(e.t==='person'){if(v==='top')o.push(`<circle cx="${fs(x+du/2)}" cy="${fs(y+dv/2)}" r=".2" fill="#52525b"/>`);
+    else{const cx=x+du/2,by=-vv;o.push(`<circle cx="${fs(cx)}" cy="${fs(by-1.6)}" r=".12" fill="#52525b"/><rect x="${fs(cx-.13)}" y="${fs(by-1.45)}" width=".26" height="1.45" rx=".08" fill="#52525b"/>`)}}
+  else{const c=FLAT[e.t]||['#222','#888'];o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="${c[0]}" stroke="${c[1]}" stroke-width=".03"/>`);
+    if(e.t==='truss'||e.t==='tower')o.push(`<path d="M${fs(x)} ${fs(y)} L${fs(x+du)} ${fs(y+dv)} M${fs(x+du)} ${fs(y)} L${fs(x)} ${fs(y+dv)}" stroke="${c[1]}" stroke-width=".012" opacity=".6"/>`);
+    const lab=e.t==='screen'?(e.label||'Pantalla')+' '+fmtN(box(e).w)+'×'+fmtN(box(e).h):e.t==='stage'?'Escenario h '+fmtN(box(e).h):e.t==='booth'?'Cabina':e.t==='tower'?'Layher':'';
+    if(lab&&du>=.8){const f=Math.min(.2,du*.9/(.6*lab.length));const inside=dv>=f*1.6;o.push(`<text x="${fs(x+du/2)}" y="${fs(inside?y+dv/2+f*.35:y-.06)}" font-size="${fs(f)}" fill="${e.t==='screen'?'#7dd3fc':'#d4d4d8'}" text-anchor="middle">${esc(lab)}</text>`)}}
+  if(selId===e.id)o.push(`<rect x="${fs(x-.06)}" y="${fs(y-.06)}" width="${fs(du+.12)}" height="${fs(dv+.12)}" fill="none" stroke="#f59e0b" stroke-width=".035" stroke-dasharray=".12 .08"/>`);
+  return `<g data-id="${esc(e.id)}">${o.join('')}</g>`}
+function layoutSVG(L,{sel=null,edit=false,fit=null,view='front'}){const[U,V]=spaceOf(L,view),p=.7,top=.3,bot=view==='front'?.75:1.0;
+  let sz='';if(fit){const a=(U+p*2)/(V+top+bot),pw=Math.min(fit[0],fit[1]*a);sz=`width="${Math.round(pw)}" height="${Math.round(pw/a)}" style="width:${Math.round(pw)}px;height:${Math.round(pw/a)}px"`}
+  const vb=`${-p} ${-(V+top)} ${U+p*2} ${V+top+bot}`;const g=[];
+  g.push(`<rect x="${-p}" y="${-(V+top)}" width="${U+p*2}" height="${V+top+bot}" fill="#0b0c10"/>`);
+  if(view==='top')g.push(`<rect x="0" y="${-V}" width="${U}" height="${V}" fill="#111318"/>`);
+  for(let i=0;i<=Math.floor(U);i++)g.push(`<line x1="${i}" y1="${-V}" x2="${i}" y2="0" stroke="#1b1e27" stroke-width=".012"/><text x="${i}" y=".38" font-size=".2" fill="#6b7280" text-anchor="middle">${i}</text>`);
+  for(let j=1;j<=Math.floor(V);j++)g.push(`<line x1="0" y1="${-j}" x2="${U}" y2="${-j}" stroke="#1b1e27" stroke-width=".012"/><text x="-.15" y="${-j+.07}" font-size=".2" fill="#6b7280" text-anchor="end">${j}</text>`);
+  const axes={front:'ancho · alto (m)',top:'ancho · profundidad (m)',side:'profundidad · alto (m)'}[view];
+  g.push(`<text x="${U}" y=".62" font-size=".18" fill="#6b7280" text-anchor="end">${axes}</text>`);
+  if(view==='top')g.push(`<text x="${U/2}" y=".85" font-size=".22" fill="#a1a1aa" text-anchor="middle" font-weight="700">▼ FRENTE · PÚBLICO</text>`);
+  if(view==='side')g.push(`<text x="0" y=".85" font-size=".22" fill="#a1a1aa" font-weight="700">◀ FRENTE · PÚBLICO</text>`);
+  const els=[...(L.els||[])];
+  if(view==='front')els.sort((a,b)=>(num(b.z)-num(a.z))||ORDER[a.t]-ORDER[b.t]).forEach(e=>g.push(elSVG(e,sel)));
+  else if(view==='top')els.sort((a,b)=>(num(a.y)+box(a).h)-(num(b.y)+box(b).h)).forEach(e=>g.push(elFlat(e,'top',sel)));
+  else els.sort((a,b)=>num(a.x)-num(b.x)).forEach(e=>g.push(elFlat(e,'side',sel)));
+  g.push(`<line x1="${-p}" y1="0" x2="${U+p}" y2="0" stroke="#71717a" stroke-width=".035"/>`);
   return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" font-family="Poppins, Arial, sans-serif" ${sz} ${edit?'id="cvs"':''}>${g.join('')}</svg>`}
 
+/* ---------- 3D (three.js) ---------- */
+const TB='https://cdn.jsdelivr.net/npm/three@0.128.0';
+async function loadThree(){if(!window.THREE)await loadJs(TB+'/build/three.min.js');if(!THREE.OrbitControls)await loadJs(TB+'/examples/js/controls/OrbitControls.js');if(!THREE.GLTFExporter)await loadJs(TB+'/examples/js/exporters/GLTFExporter.js')}
+function buildScene(L){const T=THREE,sc=new T.Scene(),W=num(L.w)||12,D=num(L.dep)||6;sc.name=L.name||'Armado';
+  const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,metalness:.1,...o});
+  const floor=new T.Mesh(new T.PlaneGeometry(W,D),mat('#2a2a30'));floor.rotation.x=-Math.PI/2;floor.name='Piso '+fmtN(W)+'x'+fmtN(D);sc.add(floor);
+  for(const e of L.els||[]){const b=box(e),g=new T.Group();g.name=(TNAME[e.t]||e.t)+(e.t==='light'?' '+(KINDS[e.kind]?.[0]||''):'')+(e.label?' '+e.label:'')+` ${fmtN(b.w)}x${fmtN(b.h)}x${fmtN(b.d)}`;
+    g.position.set(num(e.x)+b.w/2-W/2,num(e.y)+b.h/2,D/2-(num(e.z)+b.d/2));g.rotation.z=-num(e.ang)*Math.PI/180;
+    const add=(geo,m,name)=>{const me=new T.Mesh(geo,m);me.name=name||g.name;g.add(me);return me};
+    if(e.t==='screen'){add(new T.BoxGeometry(b.w,b.h,b.d),mat('#0b1222'));const f=add(new T.PlaneGeometry(b.w*.98,b.h*.96),mat('#1d4ed8',{emissive:'#1e3a8a',emissiveIntensity:.8}),g.name+' (cara LED)');f.position.z=b.d/2+.001}
+    else if(e.t==='stage')add(new T.BoxGeometry(b.w,b.h,b.d),mat('#3f3f46'));
+    else if(e.t==='booth')add(new T.BoxGeometry(b.w,b.h,b.d),mat('#18181b'));
+    else if(e.t==='truss'||e.t==='tower')add(new T.BoxGeometry(b.w,b.h,b.d),mat(e.t==='truss'?'#c0c4cc':'#9ca3af',{transparent:true,opacity:.35}));
+    else if(e.t==='light'){const col=(KINDS[e.kind]||KINDS.beam)[1];if(e.kind==='strobe'||e.kind==='mstrobe'){add(new T.BoxGeometry(b.w,.22,.2),mat('#e5e7eb',{emissive:'#fef3c7',emissiveIntensity:.4})).position.y=b.h/2-.11}
+      else{add(new T.BoxGeometry(b.w,.1,.35),mat('#27272a')).position.y=-b.h/2+.05;const hd=add(new T.CylinderGeometry(.14,.14,.26,16),mat('#27272a',{emissive:col,emissiveIntensity:.25}));hd.position.y=.06}}
+    else if(e.t==='person'){add(new T.CylinderGeometry(.18,.18,1.45,12),mat('#52525b')).position.y=-b.h/2+.725;add(new T.SphereGeometry(.12,12,10),mat('#52525b')).position.y=b.h/2-.15}
+    sc.add(g)}
+  return sc}
+let V3=null;
+async function draw3D(){const cv=$('#cv');if(!cv)return;
+  if(!window.THREE){cv.innerHTML='<div class="status">Cargando el visor 3D…</div>';try{await loadThree()}catch(e){cv.innerHTML='<div class="status">No se pudo cargar el visor 3D. Revisá la conexión.</div>';return}if(S.lview!=='3d'||!$('#cv'))return}
+  const T=THREE,L=S.lay,W=num(L.w)||12,H=num(L.h)||6,D=num(L.dep)||6,w=cv.clientWidth||800,h=Math.round(w*.56);
+  if(!V3){const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));
+    const cam=new T.PerspectiveCamera(42,w/h,.1,500);cam.position.set(W*.25,H*.7,D/2+Math.max(W*.8,H*1.4));
+    const ctl=new T.OrbitControls(cam,r.domElement);ctl.target.set(0,H*.35,0);ctl.maxPolarAngle=Math.PI*.495;ctl.update();
+    V3={r,cam,ctl,sc:null,id:L.id};ctl.addEventListener('change',()=>V3&&V3.sc&&V3.r.render(V3.sc,V3.cam))}
+  if(V3.id!==L.id){V3.id=L.id;V3.cam.position.set(W*.25,H*.7,D/2+Math.max(W*.8,H*1.4));V3.ctl.target.set(0,H*.35,0);V3.ctl.update()}
+  const sc=buildScene(L);sc.background=new T.Color('#0b0c10');sc.add(new T.HemisphereLight('#ffffff','#30303a',.9));const dl=new T.DirectionalLight('#ffffff',.7);dl.position.set(4,10,8);sc.add(dl);
+  if(V3.sc)V3.sc.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose()});V3.sc=sc;
+  V3.r.setSize(w,h);V3.cam.aspect=w/h;V3.cam.updateProjectionMatrix();if(V3.r.domElement.parentNode!==cv){cv.innerHTML='';cv.appendChild(V3.r.domElement)}V3.r.render(sc,V3.cam)}
+async function exportGlb(btn){const L=S.lay,label=btn.textContent;btn.disabled=true;btn.textContent='Generando…';
+  try{await loadThree();const sc=buildScene(L);await new Promise((ok,ko)=>{try{new THREE.GLTFExporter().parse(sc,res=>{saveFile(new Blob([res],{type:'model/gltf-binary'}),(cleanName('Armado '+[L.name,L.client].filter(Boolean).join(' '))||'Armado')+'.glb');ok()},{binary:true})}catch(e){ko(e)}});toast('Archivo 3D listo')}
+  catch(e){toast('No se pudo generar el 3D: '+(e.message||e))}finally{btn.disabled=false;btn.textContent=label}}
+
 /* hoja apaisada de propuesta (sin precios) */
-function buildLayoutPage(host,L){const b=brandOf(L.brandId);host.innerHTML='';const w=document.createElement('div');
-  w.innerHTML=pageShell({title:L.client||''},b,false,'Propuesta de armado');const pg=w.firstElementChild;pg.classList.add('land');host.appendChild(pg);
-  $('.d-body',pg).innerHTML=`<p class="d-galt">${esc(L.name||'Armado')}</p><p class="d-gals">Vista frontal · medidas en metros${L.notes?' · '+esc(L.notes):''}</p><div class="d-lay">${layoutSVG(L,{fit:[1003,455]})}</div><div class="d-lsum">${sumChips(L).map(t=>`<span>${esc(t)}</span>`).join('')}</div>`;
-  return [pg]}
+function buildLayoutPage(host,L){const b=brandOf(L.brandId);host.innerHTML='';
+  return ['front','top','side'].map((v,i)=>{const w=document.createElement('div');w.innerHTML=pageShell({title:L.client||''},b,false,'Propuesta de armado');const pg=w.firstElementChild;pg.classList.add('land');host.appendChild(pg);
+    $('.d-body',pg).innerHTML=`<p class="d-galt">${esc(L.name||'Armado')} · ${VNAME[v]}</p><p class="d-gals">Medidas en metros · espacio ${fmtN(num(L.w)||12)} m de ancho × ${fmtN(num(L.dep)||6)} m de fondo × ${fmtN(num(L.h)||6)} m de alto${L.notes&&!i?' · '+esc(L.notes):''}</p><div class="d-lay">${layoutSVG(L,{fit:[1003,i?430:455],view:v})}</div>${i?'':`<div class="d-lsum">${sumChips(L).map(t=>`<span>${esc(t)}</span>`).join('')}</div>`}`;
+    return pg})}
 function exportLayout(btn){const L=S.lay,b=brandOf(L.brandId);return exportPdf(btn,{build:h=>buildLayoutPage(h,L),imgs:[b.logo?blob(b.logo):''],name:'Armado '+[L.name,L.client].filter(Boolean).join(' ')})}
 
 function renderLayouts(){const f=(S.lq||'').toLowerCase();
@@ -324,35 +386,36 @@ function renderLayouts(){const f=(S.lq||'').toLowerCase();
   app.innerHTML=`<div class="hrow"><div><h2>Armados</h2><p>Propuestas de escenario, pantallas y luces dibujadas de frente. Se guardan solas: podés armarlas en la reunión, descargarlas en PDF y pasarlas a un presupuesto cuando quieras.</p></div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="search" id="lq" placeholder="Buscar armado o cliente" value="${esc(S.lq||'')}"><button class="btn pri" id="newlay2">+ Nuevo armado</button></div></div>
   ${ls.length?`<div class="lcards">${ls.map(L=>`<button class="card lcard" data-openlay="${esc(L.id)}"><div class="mini">${layoutSVG(L,{})}</div><span class="t">${esc(L.name||'Sin nombre')}${L.template?' <span class="chip">Pack predeterminado</span>':''}</span><span class="m">${esc([L.client,when(L.updatedAt)].filter(Boolean).join(' · ')||sumChips(L).slice(0,2).join(' · ')||'Vacío')}</span></button>`).join('')}</div>`:`<div class="empty">${S.layouts.length?'Nada coincide con la búsqueda.':'Todavía no hay armados.'}</div>`}`}
-function newLayout(base){const L=base?clone(base):{w:12,h:6,els:[],notes:'',client:''};L.id=uid();L.name=base?(base.name+(base.template?'':' (copia)')):'Nuevo armado';L.template=false;L.createdAt=L.updatedAt=Date.now();
+function newLayout(base){const L=base?clone(base):{w:12,h:6,dep:6,els:[],notes:'',client:''};L.id=uid();L.name=base?(base.name+(base.template?'':' (copia)')):'Nuevo armado';L.template=false;L.createdAt=L.updatedAt=Date.now();
   if(!L.brandId)L.brandId=S.brands[0]?.id||'';
-  if(!base)L.els=[{id:uid(),t:'stage',x:3,y:0,w:6,h:.6,d:3},{id:uid(),t:'screen',x:3.5,y:.6,w:5,h:3},{id:uid(),t:'person',x:1,y:0}];return L}
+  if(!base)L.els=[{id:uid(),t:'stage',x:3,y:0,z:0,w:6,h:.6,d:3},{id:uid(),t:'screen',x:3.5,y:.6,z:2.6,w:5,h:3},{id:uid(),t:'person',x:1,y:0,z:0}];return L}
 function openLayout(id){const L=S.layouts.find(l=>l.id===id);if(!L)return;S.lay=clone(L);S.lay.els??=[];S.lay.els.forEach(normEl);S.laySel=null}
 function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r=layoutSum(L);
   const n=(k,l,v,step='.25',min='0')=>`<label class="f">${l}<input type="number" step="${step}" min="${min}" data-lp="${k}" value="${esc(v)}"></label>`;
-  let props='<p class="muted small" style="margin:0">Tocá un elemento del dibujo para editarlo. Arrastralo para moverlo; con las flechas lo corrés de a 25 cm y con la R lo girás.</p>';
+  let props='<p class="muted small" style="margin:0">Tocá un elemento del dibujo para editarlo. Arrastralo para moverlo en la vista que estés mirando (en la planta lo movés hacia atrás o adelante); con las flechas lo corrés de a 25 cm y con la R lo girás.</p>';
   if(e){const b=box(e);props=`<h3>${esc(TNAME[e.t])}${e.t==='light'?' · '+esc(KINDS[e.kind]?.[0]||''):''}</h3><div class="grid">`;
     if(e.t==='screen')props+=n('w','Ancho (m)',e.w,'.5','.5')+n('h','Alto (m)',e.h,'.5','.5')+`<label class="f" style="grid-column:1/-1">Nombre (opcional)<input data-lp="label" value="${esc(e.label||'')}" placeholder="ej: Central, Lateral izq."></label>`;
     else if(e.t==='stage')props+=n('w','Ancho (m)',e.w)+n('d','Fondo (m)',e.d)+n('h','Altura (m)',e.h,'.05');
     else if(e.t==='light')props+=`<label class="f" style="grid-column:1/-1">Tipo<select data-lp="kind">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}" ${e.kind===k?'selected':''}>${v[0]}</option>`).join('')}</select></label>`;
     else if(e.t==='truss')props+=n('w','Ancho (m)',e.w)+n('h','Alto (m)',e.h);
     else if(e.t==='tower'||e.t==='booth')props+=n('w','Ancho (m)',e.w)+n('h','Alto (m)',e.h,'.05');
-    props+=n('x','Desde la izquierda (m)',e.x,'.05')+n('y','Altura desde el piso (m)',e.y,'.05')+`</div>
+    props+=n('x','Desde la izquierda (m)',e.x,'.05')+n('y','Altura desde el piso (m)',e.y,'.05')+n('z','Desde el frente hacia atrás (m)',num(e.z),'.05')+(['screen','booth','truss','tower'].includes(e.t)?n('d','Fondo (m)',dOf(e),'.05','.05'):'')+`</div>
     <div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">Giro</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px">
       <button class="btn sm" data-turn="-15" title="Girar a la izquierda">⟲ 15°</button><input type="number" step="5" data-lp="ang" value="${esc(num(e.ang))}" aria-label="Giro en grados" style="width:80px">°<button class="btn sm" data-turn="15" title="Girar a la derecha">⟳ 15°</button><button class="btn sm ghost" data-turn="0">Recto</button></div></div>
     ${e.t==='screen'?`<p class="small" style="margin:8px 0 0"><b>${fmtN(b.w)} × ${fmtN(b.h)} m</b> · ${fmtN(b.w*b.h)} m²</p>`:''}
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>`}
   app.innerHTML=`<div class="edbar"><button class="btn" id="layback">← ${S.backTo?'Volver al presupuesto':'Armados'}</button><button class="btn sm" id="laysave">Guardar</button><span class="saved" id="lsaved">Guardado</span><span class="sp"></span>
-    <button class="btn sm" id="laydup">Duplicar</button><button class="btn sm x" id="laydel">Eliminar</button><button class="btn sm" id="laypdf">Descargar PDF</button><button class="btn pri" id="toquote">Pasar a presupuesto</button></div>
+    <button class="btn sm" id="laydup">Duplicar</button><button class="btn sm x" id="laydel">Eliminar</button><button class="btn sm" id="laypdf">PDF de planos</button><button class="btn sm" id="layglb" title="Para abrir en Blender">Exportar 3D (.glb)</button><button class="btn pri" id="toquote">Pasar a presupuesto</button></div>
   <div class="dz"><div><div class="tools">
      <button class="btn sm" data-add="screen">+ Pantalla</button><button class="btn sm" data-add="stage">+ Escenario</button><button class="btn sm" data-add="booth">+ Cabina DJ</button>
      <button class="btn sm" data-add="light:beam">+ Beam</button><button class="btn sm" data-add="light:mstrobe">+ Cabezal strobo</button><button class="btn sm" data-add="light:strobe">+ Strobo</button><button class="btn sm" data-add="light:spot">+ Spot</button>
      <button class="btn sm" data-add="tower">+ Torre Layher</button><button class="btn sm" data-add="truss">+ Truss</button><button class="btn sm" data-add="person">+ Persona</button></div>
+    <div class="vtabs">${[['front','Frente'],['top','Planta'],['side','Costado'],['3d','3D']].map(([k,l])=>`<button class="${(S.lview||'front')===k?'on':''}" data-lview="${k}">${l}</button>`).join('')}${S.lview==='3d'?'<span class="muted small">Arrastrá para girar · rueda o pellizco para acercar</span>':''}</div>
     <div class="cv" id="cv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del armado<input data-lk="name" value="${esc(L.name||'')}"></label>
       <label class="f">Cliente / evento<input data-lk="client" value="${esc(L.client||'')}" placeholder="ej: XV Camila · Vallerga"></label>
       <label class="f">Marca del PDF<select data-lk="brandId">${S.brands.map(b=>`<option value="${esc(b.id)}" ${b.id===L.brandId?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
-      <label class="f">Ancho del espacio (m)<input type="number" min="2" step="1" data-lk="w" value="${esc(L.w)}"></label><label class="f">Alto del espacio (m)<input type="number" min="2" step="1" data-lk="h" value="${esc(L.h)}"></label>
+      <label class="f">Ancho del espacio (m)<input type="number" min="2" step="1" data-lk="w" value="${esc(L.w)}"></label><label class="f">Alto del espacio (m)<input type="number" min="2" step="1" data-lk="h" value="${esc(L.h)}"></label><label class="f">Fondo del espacio (m)<input type="number" min="2" step="1" data-lk="dep" value="${esc(num(L.dep)||6)}"></label>
       <label class="f">Nota para el cliente (opcional)<input data-lk="notes" value="${esc(L.notes||'')}"></label></div>
       <label class="ck" style="margin-top:8px"><input type="checkbox" data-lk="template" ${L.template?'checked':''}> Pack predeterminado (aparece primero para reusar)</label></div></div>
    <div class="side"><div class="card sec" id="props">${props}</div>
@@ -364,11 +427,11 @@ function sumHTML(L){const r=layoutSum(L);return `<h3>Resumen</h3>${r.screens.map
      ${Object.entries(r.lights).map(([k,c])=>`<div class="sumrow"><span>${esc(KINDS[k]?.[0]||k)}</span><b>${c}</b></div>`).join('')}
      ${r.trussM?`<div class="sumrow"><span>Truss</span><b>${fmtN(r.trussM)} m</b></div>`:''}${r.towers?`<div class="sumrow"><span>Torres Layher</span><b>${r.towers}</b></div>`:''}${r.booths?`<div class="sumrow"><span>Cabina DJ</span><b>${r.booths}</b></div>`:''}
      ${!L.els.length?'<p class="muted small">Vacío.</p>':''}`}
-function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(cv&&S.lay)cv.innerHTML=layoutSVG(S.lay,{sel:S.laySel,edit:true})}
+function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(!cv||!S.lay)return;if(S.lview==='3d'){clearTimeout(S.d3t);S.d3t=setTimeout(draw3D,60);return}cv.innerHTML=layoutSVG(S.lay,{sel:S.laySel,edit:true,view:S.lview||'front'})}
 function layTouch(full){S.lay.updatedAt=Date.now();const s=$('#lsaved');if(s)s.textContent='Guardando…';clearTimeout(laySaveT);const L=S.lay;
   laySaveT=setTimeout(async()=>{if(await put('layouts',L)){const s=$('#lsaved');if(s)s.textContent='Guardado'}},700);if(full)renderDesigner();else drawCanvas()}
-function addEl(spec){const L=S.lay,[t,kind]=spec.split(':'),W=num(L.w)||12;let e={id:uid(),t,x:W/2-1,y:0,ang:0};
-  if(t==='screen')Object.assign(e,{w:3,h:2,y:1,x:W/2-1.5});else if(t==='stage')Object.assign(e,{w:3,h:.5,d:2.4});else if(t==='booth')Object.assign(e,{w:1.5,h:1.1,x:W/2-.75});
+function addEl(spec){const L=S.lay,[t,kind]=spec.split(':'),W=num(L.w)||12;let e={id:uid(),t,x:W/2-1,y:0,z:0,ang:0};
+  if(t==='screen')Object.assign(e,{w:3,h:2,y:1,x:W/2-1.5,z:2});else if(t==='stage')Object.assign(e,{w:3,h:.5,d:2.4});else if(t==='booth')Object.assign(e,{w:1.5,h:1.1,x:W/2-.75});
   else if(t==='light')Object.assign(e,{kind,x:W/2-.2});else if(t==='tower')Object.assign(e,{w:2.5,h:4});else if(t==='truss')Object.assign(e,{w:6,h:.3,y:4.5,x:W/2-3});else if(t==='person')e.x=.5;
   L.els.push(e);S.laySel=e.id;layTouch(true)}
 function turnSel(d){const el=S.lay?.els.find(x=>x.id===S.laySel);if(!el)return;el.ang=d===0?0:((num(el.ang)+d)%360+360)%360;if(el.ang>180)el.ang-=360;layTouch(true)}
@@ -377,16 +440,16 @@ let drag=null;
 app.addEventListener('pointerdown',e=>{const g=e.target.closest('#cvs [data-id]'),svg=$('#cvs');if(!svg)return;
   if(!g){if(e.target.closest('#cvs')&&S.laySel){S.laySel=null;renderDesigner()}return}
   const el=S.lay.els.find(x=>x.id===g.dataset.id);if(!el)return;e.preventDefault();
-  const pt=svgPt(svg,e);drag={el,sx:pt.x,sy:pt.y,ox:num(el.x),oy:num(el.y),moved:false,svg};if(S.laySel!==el.id){S.laySel=el.id;renderDesigner();drag.svg=$('#cvs')}
+  const pt=svgPt(svg,e),ax=VAX[S.lview||'front']||VAX.front;drag={el,ax,sx:pt.x,sy:pt.y,ox:num(el[ax[0]]),oy:num(el[ax[1]]),moved:false,svg};if(S.laySel!==el.id){S.laySel=el.id;renderDesigner();drag.svg=$('#cvs')}
   try{drag.svg.setPointerCapture?.(e.pointerId)}catch(_){}});
 app.addEventListener('pointermove',e=>{if(!drag)return;const pt=svgPt(drag.svg,e),s=drag.el.t==='light'||drag.el.t==='person'?.05:.25;
   const nx=Math.max(0,snap(drag.ox+pt.x-drag.sx,s)),ny=Math.max(0,snap(drag.oy-(pt.y-drag.sy),s));
-  if(nx!==drag.el.x||ny!==drag.el.y){drag.el.x=+nx.toFixed(2);drag.el.y=+ny.toFixed(2);drag.moved=true;drawCanvas();drag.svg=$('#cvs')}});
+  const[a,b]=drag.ax;if(nx!==num(drag.el[a])||ny!==num(drag.el[b])){drag.el[a]=+nx.toFixed(2);drag.el[b]=+ny.toFixed(2);drag.moved=true;drawCanvas();drag.svg=$('#cvs')}});
 addEventListener('pointerup',()=>{if(drag){const m=drag.moved;drag=null;if(m)layTouch(true)}});
 function svgPt(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
-addEventListener('keydown',e=>{if(!S.lay||!S.laySel||view()!=='armados'||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;
+addEventListener('keydown',e=>{if(!S.lay||!S.laySel||S.lview==='3d'||view()!=='armados'||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;
   const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;const d={ArrowLeft:[-.25,0],ArrowRight:[.25,0],ArrowUp:[0,.25],ArrowDown:[0,-.25]}[e.key];
-  if(d){e.preventDefault();el.x=+Math.max(0,num(el.x)+d[0]).toFixed(2);el.y=+Math.max(0,num(el.y)+d[1]).toFixed(2);layTouch(true)}
+  if(d){e.preventDefault();const[a,b]=VAX[S.lview]||VAX.front;el[a]=+Math.max(0,num(el[a])+d[0]).toFixed(2);el[b]=+Math.max(0,num(el[b])+d[1]).toFixed(2);layTouch(true)}
   else if(e.key==='r'||e.key==='R'){e.preventDefault();turnSel(e.shiftKey?-15:15)}
   else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();S.lay.els=S.lay.els.filter(x=>x.id!==el.id);S.laySel=null;layTouch(true)}});
 /* pasar al presupuesto */
@@ -512,6 +575,8 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='laydup'){clearTimeout(laySaveT);await put('layouts',S.lay);S.lay=newLayout(S.lay);await put('layouts',S.lay);render();toast('Copia creada');return}
   if(t.id==='laydel'){if(await confirmar('Eliminar armado',`Se borra “${S.lay.name}”. Los presupuestos que lo usaban dejan de mostrarlo.`)){clearTimeout(laySaveT);await del('layouts',S.lay.id);S.lay=null;render()}return}
   if(t.id==='toquote')return toQuote();
+  if(t.id==='layglb'){clearTimeout(laySaveT);put('layouts',S.lay);return exportGlb(t)}
+  if(d.lview){S.lview=d.lview==='front'?null:d.lview;renderDesigner();return}
   if(t.id==='laypdf'){clearTimeout(laySaveT);put('layouts',S.lay);return exportLayout(t)}
   if(t.id==='laysave'){clearTimeout(laySaveT);if(await put('layouts',S.lay)){const s=$('#lsaved');if(s)s.textContent='Guardado';toast('Armado guardado')}return}
   if(d.turn!==undefined){turnSel(+d.turn);return}
@@ -532,7 +597,7 @@ app.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(d.p&&S.cur&&t.tagName!=='SELECT'&&t.type!=='checkbox'){setP(S.cur,d.p,t.value);touch(false);return}
   if(t.id==='lq'){S.lq=t.value;renderLayouts();const n=$('#lq');n.focus();n.setSelectionRange(n.value.length,n.value.length);return}
   if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;el[d.lp]=d.lp==='label'?t.value:num(t.value);layTouch(false);return}
-  if(d.lk&&S.lay&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.lay[d.lk]=d.lk==='w'||d.lk==='h'?Math.max(2,num(t.value)):t.value;layTouch(false);return}});
+  if(d.lk&&S.lay&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.lay[d.lk]=d.lk==='w'||d.lk==='h'||d.lk==='dep'?Math.max(2,num(t.value)):t.value;layTouch(false);return}});
 app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   if(d.addto&&t.value){const it=S.items.find(i=>i.id===t.value);if(it){getP(S.cur,d.addto).push(itemToLine(it));touch(true)}return}
   if(d.p&&S.cur&&(t.tagName==='SELECT'||t.type==='checkbox')){const v=t.type==='checkbox'?t.checked:t.value;setP(S.cur,d.p,v);
