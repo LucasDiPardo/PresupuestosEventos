@@ -12,8 +12,8 @@ const bgi=id=>id?`background-image:url('${esc(blob(id))}')`:'';
 const CATS=['Musicalización','Sonido','Iluminación','Pantallas LED','Efectos especiales','Escenarios y estructuras','Pisos y techos','Ambientación','Logística y viáticos','Otros'];
 const UNITS=['unidad','m²','metro','hora','evento','km'];
 const STATUS=['borrador','enviado','aceptado','perdido'];
-const VIEWS=['presupuestos','armados','catalogo','fotos','marcas','usuarios'];
-const S={items:[],photos:[],brands:[],quotes:[],layouts:[],members:[],settings:{rate:1200},cur:null,editing:null,lay:null,laySel:null,backTo:null,pf:'Todas',q:'',iq:''};
+const VIEWS=['presupuestos','armados','salones','catalogo','fotos','marcas','usuarios'];
+const S={items:[],photos:[],brands:[],quotes:[],layouts:[],salones:[],sal:null,salSel:null,salWalls:false,members:[],settings:{rate:1200},cur:null,editing:null,lay:null,laySel:null,backTo:null,pf:'Todas',q:'',iq:''};
 let sb=null,user=null,saveT=null,laySaveT=null,pvT=null,started=false;
 const app=$('#app');
 
@@ -99,6 +99,7 @@ function render(){if(!user)return;
   const v=view();$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   if(v==='presupuestos')S.editing?renderEditor():renderList();
   else if(v==='armados')S.lay?renderDesigner():renderLayouts();
+  else if(v==='salones')S.sal?renderSalon():renderSalones();
   else if(v==='catalogo')renderCatalog();else if(v==='fotos')renderPhotos();else if(v==='marcas')renderBrands();else renderUsers();
 }
 
@@ -452,6 +453,99 @@ addEventListener('keydown',e=>{if(!S.lay||!S.laySel||S.lview==='3d'||view()!=='a
   if(d){e.preventDefault();const[a,b]=VAX[S.lview]||VAX.front;el[a]=+Math.max(0,num(el[a])+d[0]).toFixed(2);el[b]=+Math.max(0,num(el[b])+d[1]).toFixed(2);layTouch(true)}
   else if(e.key==='r'||e.key==='R'){e.preventDefault();turnSel(e.shiftKey?-15:15)}
   else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();S.lay.els=S.lay.els.filter(x=>x.id!==el.id);S.laySel=null;layTouch(true)}});
+
+/* ================= SALONES (planta a escala + armados ubicados) ================= */
+const FIXK={barra:['Barra','#57534e'],columna:['Columna','#78716c'],puerta:['Puerta / paso libre','#b91c1c'],otro:['Fijo','#525252']};
+const salOf=id=>S.salones.find(s=>s.id===id);
+function plMap(pl,lx,lz){const vx=lx,vy=-lz,r=((num(pl.rot)%360)+360)%360;let X,Y;
+  if(r===90){X=-vy;Y=vx}else if(r===180){X=-vx;Y=-vy}else if(r===270){X=vy;Y=-vx}else{X=vx;Y=vy}return[num(pl.x)+X,num(pl.y)+Y]}
+function plRect(pl,x0,z0,x1,z1){const p=[plMap(pl,x0,z0),plMap(pl,x1,z0),plMap(pl,x0,z1),plMap(pl,x1,z1)];
+  return{x0:Math.min(...p.map(q=>q[0])),y0:Math.min(...p.map(q=>q[1])),x1:Math.max(...p.map(q=>q[0])),y1:Math.max(...p.map(q=>q[1]))}}
+function plFoot(pl){const L=S.layouts.find(l=>l.id===pl.layoutId);if(!L)return null;
+  const els=(L.els||[]).map(e=>{const b=box(e);return{e,b,top:num(e.y)+b.h,...plRect(pl,num(e.x),num(e.z),num(e.x)+b.w,num(e.z)+b.d)}});
+  const all=plRect(pl,0,0,num(L.w)||12,num(L.dep)||6);return{L,els,all}}
+const ov=(a,b,eps=.01)=>a.x0<b.x1-eps&&a.x1>b.x0+eps&&a.y0<b.y1-eps&&a.y1>b.y0+eps;
+const zr=z=>({x0:num(z.x),y0:num(z.y),x1:num(z.x)+num(z.w),y1:num(z.y)+num(z.d)});
+function inZones(Sa,x,y){return (Sa.zones||[]).some(z=>{const r=zr(z);return x>=r.x0-1e-6&&x<=r.x1+1e-6&&y>=r.y0-1e-6&&y<=r.y1+1e-6})}
+function salonChecks(Sa){const out=[];
+  for(const pl of Sa.places||[]){const f=plFoot(pl);if(!f){out.push({pl:pl.id,msg:'El armado ya no existe.'});continue}
+    for(const it of f.els){if(it.e.t==='person')continue;const nm=it.e.t==='light'?(KINDS[it.e.kind]?.[0]||'Luz'):(TNAME[it.e.t]||'')+(it.e.label?' '+it.e.label:'');
+      let outside=false;const st=.25;
+      for(let x=it.x0+.01;x<=it.x1-.01+1e-9&&!outside;x+=Math.max(.01,Math.min(st,it.x1-it.x0-.02)||st))for(let y=it.y0+.01;y<=it.y1-.01+1e-9;y+=Math.max(.01,Math.min(st,it.y1-it.y0-.02)||st)){if(!inZones(Sa,x,y)){outside=true;break}}
+      [[it.x0+.01,it.y0+.01],[it.x1-.01,it.y0+.01],[it.x0+.01,it.y1-.01],[it.x1-.01,it.y1-.01]].forEach(([x,y])=>{if(!inZones(Sa,x,y))outside=true});
+      if(outside)out.push({pl:pl.id,el:it.e.id,msg:`${f.L.name}: ${nm} se sale del salón.`});
+      const hs=(Sa.zones||[]).filter(z=>ov(zr(z),it,0)&&num(z.h)>0).map(z=>num(z.h));
+      if(hs.length&&it.top>Math.min(...hs)+1e-6)out.push({pl:pl.id,el:it.e.id,msg:`${f.L.name}: ${nm} llega a ${fmtN(it.top)} m y el techo está a ${fmtN(Math.min(...hs))} m.`});
+      for(const fx of Sa.fixed||[]){if(ov(zr(fx),it))out.push({pl:pl.id,el:it.e.id,msg:`${f.L.name}: ${nm} choca con ${fx.name||FIXK[fx.t]?.[0]||'un fijo'}.`})}}}
+  const cnt=new Map();out.forEach(w=>{const k=w.msg;if(!cnt.has(k))cnt.set(k,{...w,n:0,els:[]});const c=cnt.get(k);c.n++;c.els.push(w.el)});
+  return [...cnt.values()].map(c=>({...c,msg:c.n>1?c.msg.replace(/: /,`: ${c.n} × `):c.msg}))}
+function salBounds(Sa){const rs=[...(Sa.zones||[]).map(zr),...(Sa.places||[]).map(pl=>plFoot(pl)?.all).filter(Boolean)];if(!rs.length)return{x0:0,y0:0,x1:20,y1:12};
+  return{x0:Math.min(0,...rs.map(r=>r.x0)),y0:Math.min(0,...rs.map(r=>r.y0)),x1:Math.max(...rs.map(r=>r.x1)),y1:Math.max(...rs.map(r=>r.y1))}}
+function salonSVG(Sa,{sel=null,edit=false,fit=null,warn=null}={}){const B=salBounds(Sa),p=1.2,W=B.x1-B.x0+p*2,H=B.y1-B.y0+p*2;const fs=n=>(+n).toFixed(3);
+  let sz='';if(fit){const a=W/H,pw=Math.min(fit[0],fit[1]*a);sz=`width="${Math.round(pw)}" height="${Math.round(pw/a)}" style="width:${Math.round(pw)}px;height:${Math.round(pw/a)}px"`}
+  const bad=new Set((warn||[]).flatMap(w=>w.els||[w.el]).filter(Boolean)),g=[];
+  g.push(`<rect x="${B.x0-p}" y="${B.y0-p}" width="${W}" height="${H}" fill="#0b0c10"/>`);
+  for(let i=Math.ceil(B.x0);i<=B.x1;i++)g.push(`<line x1="${i}" y1="${B.y0-p*.4}" x2="${i}" y2="${B.y1+p*.4}" stroke="${i%5?'#15171e':'#22252f'}" stroke-width=".02"/>`+(i%5?'':`<text x="${i}" y="${fs(B.y0-p*.5)}" font-size=".4" fill="#6b7280" text-anchor="middle">${i}</text>`));
+  for(let j=Math.ceil(B.y0);j<=B.y1;j++)g.push(`<line x1="${B.x0-p*.4}" y1="${j}" x2="${B.x1+p*.4}" y2="${j}" stroke="${j%5?'#15171e':'#22252f'}" stroke-width=".02"/>`+(j%5?'':`<text x="${fs(B.x0-p*.55)}" y="${j+.14}" font-size=".4" fill="#6b7280" text-anchor="end">${j}</text>`));
+  (Sa.zones||[]).forEach(z=>{const r=zr(z),s=sel==='zone:'+z.id;g.push(`<g data-sid="zone:${esc(z.id)}"><rect x="${fs(r.x0)}" y="${fs(r.y0)}" width="${fs(num(z.w))}" height="${fs(num(z.d))}" fill="#1a1d26" stroke="${s?'#f59e0b':'#9ca3af'}" stroke-width="${s?.09:.06}"/>
+    <text x="${fs(r.x0+.3)}" y="${fs(r.y0+.6)}" font-size=".42" fill="#9ca3af" font-weight="700">${esc(z.name||'Zona')}</text><text x="${fs(r.x0+.3)}" y="${fs(r.y0+1.1)}" font-size=".32" fill="#6b7280">${fmtN(num(z.w))} × ${fmtN(num(z.d))} m${num(z.h)>0?' · techo '+fmtN(num(z.h))+' m':' · techo sin cargar'}</text></g>`)});
+  (Sa.fixed||[]).forEach(f=>{const r=zr(f),k=FIXK[f.t]||FIXK.otro,s=sel==='fixed:'+f.id;g.push(`<g data-sid="fixed:${esc(f.id)}"><rect x="${fs(r.x0)}" y="${fs(r.y0)}" width="${fs(num(f.w))}" height="${fs(num(f.d))}" fill="${f.t==='puerta'?'rgba(185,28,28,.25)':k[1]}" stroke="${s?'#f59e0b':f.t==='puerta'?'#ef4444':'#a8a29e'}" stroke-width="${s?.08:.04}" ${f.t==='puerta'?'stroke-dasharray=".2 .12"':''}/>
+    <text x="${fs(r.x0+num(f.w)/2)}" y="${fs(r.y0+num(f.d)/2+.13)}" font-size="${fs(Math.min(.36,Math.max(.18,num(f.w)/((f.name||k[0]).length*.62))))}" fill="#e7e5e4" text-anchor="middle">${esc(f.name||k[0])}</text></g>`)});
+  (Sa.places||[]).forEach(pl=>{const f=plFoot(pl);if(!f)return;const s=sel==='pl:'+pl.id,a=f.all;
+    g.push(`<g data-sid="pl:${esc(pl.id)}"><rect x="${fs(a.x0)}" y="${fs(a.y0)}" width="${fs(a.x1-a.x0)}" height="${fs(a.y1-a.y0)}" fill="rgba(124,58,237,.07)" stroke="${s?'#f59e0b':'#7c3aed'}" stroke-width="${s?.08:.04}" stroke-dasharray=".25 .15"/>`);
+    [...f.els].sort((x,y)=>x.top-y.top).forEach(it=>{const c=it.e.t==='light'?(KINDS[it.e.kind]||KINDS.beam)[1]:(FLAT[it.e.t]||['#333','#999'])[1];const isBad=bad.has(it.e.id);
+      g.push(it.e.t==='light'||it.e.t==='person'?`<circle cx="${fs((it.x0+it.x1)/2)}" cy="${fs((it.y0+it.y1)/2)}" r="${fs(Math.max(.12,Math.min(it.x1-it.x0,it.y1-it.y0)/2))}" fill="${it.e.t==='person'?'#52525b':'#27272a'}" stroke="${isBad?'#ef4444':c}" stroke-width=".05"/>`
+        :`<rect x="${fs(it.x0)}" y="${fs(it.y0)}" width="${fs(it.x1-it.x0)}" height="${fs(it.y1-it.y0)}" fill="${(FLAT[it.e.t]||['#333'])[0]}" stroke="${isBad?'#ef4444':c}" stroke-width="${isBad?.09:.05}"/>`)});
+    const fr=plMap(pl,(num(f.L.w)||12)/2,-.55);g.push(`<text x="${fs(fr[0])}" y="${fs(fr[1]+.12)}" font-size=".34" fill="#c4b5fd" text-anchor="middle" font-weight="700">${esc(f.L.name||'Armado')} · frente</text></g>`)});
+  g.push(`<line x1="${fs(B.x1-5)}" y1="${fs(B.y1+p*.65)}" x2="${fs(B.x1)}" y2="${fs(B.y1+p*.65)}" stroke="#a1a1aa" stroke-width=".06"/><text x="${fs(B.x1-2.5)}" y="${fs(B.y1+p*.55)}" font-size=".34" fill="#a1a1aa" text-anchor="middle">5 m</text>`);
+  return `<svg viewBox="${B.x0-p} ${B.y0-p} ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Poppins, Arial, sans-serif" ${sz} ${edit?'id="svs"':''}>${g.join('')}</svg>`}
+
+function renderSalones(){app.innerHTML=`<div class="hrow"><div><h2>Salones</h2><p>Plantas a escala de los salones. Ubicá tus armados adentro y la web avisa si algo pasa el techo, se sale de las paredes o choca con la barra, una columna o una puerta.</p></div><button class="btn pri" id="newsal">+ Nuevo salón</button></div>
+  ${S.salones.length?`<div class="lcards">${[...S.salones].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(Sa=>{const w=salonChecks(Sa).length;return `<button class="card lcard" data-opensal="${esc(Sa.id)}"><div class="mini">${salonSVG(Sa)}</div><span class="t">${esc(Sa.name||'Salón')}</span><span class="m">${(Sa.places||[]).length} armado${(Sa.places||[]).length===1?'':'s'} ubicado${(Sa.places||[]).length===1?'':'s'}${w?` · <b style="color:var(--bad)">${w} aviso${w>1?'s':''}</b>`:''}</span></button>`}).join('')}</div>`:'<div class="empty">Todavía no hay salones.</div>'}`}
+function newSalon(){return{id:uid(),name:'Nuevo salón',notes:'',brandId:S.brands[0]?.id||'',zones:[{id:uid(),name:'Salón',x:0,y:0,w:20,d:12,h:4}],fixed:[],places:[],createdAt:Date.now(),updatedAt:Date.now()}}
+function openSalon(id){const s=salOf(id);if(!s)return;S.sal=clone(s);S.sal.zones??=[];S.sal.fixed??=[];S.sal.places??=[];S.salSel=null}
+function salTouch(full){S.sal.updatedAt=Date.now();const s=$('#ssaved');if(s)s.textContent='Guardando…';clearTimeout(S.salT);const Sa=S.sal;
+  S.salT=setTimeout(async()=>{if(await put('salones',Sa)){const s=$('#ssaved');if(s)s.textContent='Guardado'}},700);if(full)renderSalon();else drawSalon()}
+function drawSalon(){const w=salonChecks(S.sal),cv=$('#scv');if(cv)cv.innerHTML=salonSVG(S.sal,{sel:S.salSel,edit:true,warn:w});
+  const wl=$('#swarn');if(wl)wl.innerHTML=w.length?`<h3 style="color:var(--bad)">${w.length} aviso${w.length>1?'s':''}</h3>${w.map(x=>`<div class="sumrow"><span>${esc(x.msg)}</span></div>`).join('')}`:`<h3 style="color:var(--ok)">Todo entra</h3><p class="muted small" style="margin:0">${(S.sal.places||[]).length?'Ningún armado pasa el techo, se sale de las paredes ni choca con fijos o puertas.':'Agregá un armado para controlarlo.'}</p>`}
+function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
+  const ni=(kind,o,f,l,step='.25')=>`<label class="f">${l}<input type="number" step="${step}" data-so="${kind}:${esc(o.id)}:${f}" value="${esc(num(o[f]))}"></label>`;
+  const ti=(kind,o,f,l)=>`<label class="f">${l}<input data-so="${kind}:${esc(o.id)}:${f}" value="${esc(o[f]||'')}"></label>`;
+  let det='<p class="muted small" style="margin:0">Tocá una zona, un fijo o un armado del plano para editarlo. Los armados se arrastran; para mover paredes y fijos activá "Editar paredes y fijos".</p>';
+  if(k==='zone'){const z=Sa.zones.find(x=>x.id===id);if(z)det=`<h3>Zona</h3><div class="grid">${ti('zone',z,'name','Nombre')}${ni('zone',z,'h','Altura del techo (m, 0 = sin dato)','.1')}${ni('zone',z,'w','Ancho (m)')}${ni('zone',z,'d','Largo (m)')}${ni('zone',z,'x','Desde la izquierda (m)')}${ni('zone',z,'y','Desde arriba (m)')}</div><button class="btn sm x" style="margin-top:10px" data-sdel="zone:${esc(z.id)}">Eliminar zona</button>`}
+  else if(k==='fixed'){const f=Sa.fixed.find(x=>x.id===id);if(f)det=`<h3>${esc(FIXK[f.t]?.[0]||'Fijo')}</h3><div class="grid">${ti('fixed',f,'name','Nombre')}${ni('fixed',f,'h','Alto (m)','.1')}${ni('fixed',f,'w','Ancho (m)')}${ni('fixed',f,'d','Largo (m)')}${ni('fixed',f,'x','Desde la izquierda (m)')}${ni('fixed',f,'y','Desde arriba (m)')}</div><button class="btn sm x" style="margin-top:10px" data-sdel="fixed:${esc(f.id)}">Eliminar</button>`}
+  else if(k==='pl'){const pl=Sa.places.find(x=>x.id===id),L=pl&&S.layouts.find(l=>l.id===pl.layoutId);if(pl)det=`<h3>${esc(L?.name||'Armado')}</h3><p class="muted small" style="margin:0 0 8px">El texto "frente" marca hacia dónde mira el público.</p><div class="grid">${ni('pl',pl,'x','Posición X (m)')}${ni('pl',pl,'y','Posición Y (m)')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-srot="${esc(pl.id)}:-90">⟲ 90°</button><button class="btn sm" data-srot="${esc(pl.id)}:90">⟳ 90°</button>${L?`<button class="btn sm" data-openlay="${esc(L.id)}">Editar armado</button>`:''}<button class="btn sm x" data-sdel="pl:${esc(pl.id)}">Sacar del salón</button></div>`}
+  app.innerHTML=`<div class="edbar"><button class="btn" id="salback">← Salones</button><span class="saved" id="ssaved">Guardado</span><span class="sp"></span>
+    <button class="btn sm" id="saldup">Duplicar</button><button class="btn sm x" id="saldel">Eliminar</button><button class="btn sm" id="salpdf">PDF del salón</button><button class="btn pri" id="salglb">Exportar 3D (.glb)</button></div>
+  <div class="dz"><div><div class="tools"><select id="addpl" style="width:auto;min-width:220px"><option value="">+ Ubicar un armado…</option>${[...S.layouts].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(L=>`<option value="${esc(L.id)}">${esc(L.name||'Armado')}${L.client?' · '+esc(L.client):''}</option>`).join('')}</select>
+      <label class="ck" style="margin-left:6px"><input type="checkbox" id="walls" ${S.salWalls?'checked':''}> Editar paredes y fijos</label>
+      ${S.salWalls?'<button class="btn sm" data-sadd="zone">+ Zona</button><button class="btn sm" data-sadd="barra">+ Barra</button><button class="btn sm" data-sadd="columna">+ Columna</button><button class="btn sm" data-sadd="puerta">+ Puerta</button><button class="btn sm" data-sadd="otro">+ Otro fijo</button>':''}</div>
+    <div class="cv" id="scv"></div>
+    <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del salón<input data-sk="name" value="${esc(Sa.name||'')}"></label><label class="f">Marca del PDF<select data-sk="brandId">${S.brands.map(b=>`<option value="${esc(b.id)}" ${b.id===Sa.brandId?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><label class="f">Notas<input data-sk="notes" value="${esc(Sa.notes||'')}"></label></div></div></div>
+   <div class="side"><div class="card sec">${det}</div><div class="card sec" id="swarn"></div></div></div>`;
+  drawSalon()}
+function salonPage(host,Sa){const b=brandOf(Sa.brandId);host.innerHTML='';const w=document.createElement('div');w.innerHTML=pageShell({title:Sa.name||''},b,false,'Planta del salón');const pg=w.firstElementChild;pg.classList.add('land');host.appendChild(pg);
+  const names=(Sa.places||[]).map(pl=>S.layouts.find(l=>l.id===pl.layoutId)?.name).filter(Boolean);
+  $('.d-body',pg).innerHTML=`<p class="d-galt">${esc(Sa.name||'Salón')}</p><p class="d-gals">Planta a escala · medidas en metros${names.length?' · '+esc(names.join(', ')):''}${Sa.notes?' · '+esc(Sa.notes):''}</p><div class="d-lay">${salonSVG(Sa,{fit:[1003,470]})}</div>`;return[pg]}
+async function exportSalonGlb(btn){const Sa=S.sal,label=btn.textContent;btn.disabled=true;btn.textContent='Generando…';
+  try{await loadThree();const T=THREE,sc=new T.Scene();sc.name=Sa.name||'Salón';const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.8,...o});
+    (Sa.zones||[]).forEach(z=>{const r=zr(z),m=new T.Mesh(new T.PlaneGeometry(num(z.w),num(z.d)),mat('#3a3a40'));m.rotation.x=-Math.PI/2;m.position.set((r.x0+r.x1)/2,0,(r.y0+r.y1)/2);m.name='Piso '+(z.name||'')+` ${fmtN(num(z.w))}x${fmtN(num(z.d))}`+(num(z.h)>0?` techo ${fmtN(num(z.h))}`:'');sc.add(m)});
+    (Sa.fixed||[]).forEach(f=>{const r=zr(f),h=num(f.h)||(f.t==='puerta'?.02:1.1),m=new T.Mesh(new T.BoxGeometry(num(f.w),h,num(f.d)),mat(f.t==='puerta'?'#b91c1c':'#78716c',f.t==='puerta'?{transparent:true,opacity:.4}:{}));m.position.set((r.x0+r.x1)/2,h/2,(r.y0+r.y1)/2);m.name=(f.name||FIXK[f.t]?.[0]||'Fijo');sc.add(m)});
+    (Sa.places||[]).forEach(pl=>{const L=S.layouts.find(l=>l.id===pl.layoutId);if(!L)return;const piv=new T.Group();piv.name=L.name||'Armado';piv.position.set(num(pl.x),0,num(pl.y));piv.rotation.y=-num(pl.rot)*Math.PI/180;
+      const g=buildScene(L);g.children.filter(c=>/^Piso/.test(c.name)).forEach(c=>g.remove(c));const gr=new T.Group();g.children.slice().forEach(c=>gr.add(c));gr.position.set((num(L.w)||12)/2,0,-(num(L.dep)||6)/2);piv.add(gr);sc.add(piv)});
+    await new Promise((ok,ko)=>{try{new T.GLTFExporter().parse(sc,res=>{saveFile(new Blob([res],{type:'model/gltf-binary'}),(cleanName('Salon '+(Sa.name||''))||'Salon')+'.glb');ok()},{binary:true})}catch(e){ko(e)}});toast('Archivo 3D listo')}
+  catch(e){toast('No se pudo generar el 3D: '+(e.message||e))}finally{btn.disabled=false;btn.textContent=label}}
+let sdrag=null;
+app.addEventListener('pointerdown',e=>{const svg=$('#svs');if(!svg||!S.sal)return;const g=e.target.closest('#svs [data-sid]');
+  if(!g){if(e.target.closest('#svs')&&S.salSel){S.salSel=null;renderSalon()}return}
+  const[k,id]=g.dataset.sid.split(':');const o=k==='zone'?S.sal.zones.find(x=>x.id===id):k==='fixed'?S.sal.fixed.find(x=>x.id===id):S.sal.places.find(x=>x.id===id);if(!o)return;
+  if(S.salSel!==g.dataset.sid){S.salSel=g.dataset.sid;renderSalon()}
+  if(k!=='pl'&&!S.salWalls)return;e.preventDefault();const s2=$('#svs'),pt=svgPt(s2,e);sdrag={o,sx:pt.x,sy:pt.y,ox:num(o.x),oy:num(o.y),svg:s2,moved:false};try{s2.setPointerCapture?.(e.pointerId)}catch(_){}});
+app.addEventListener('pointermove',e=>{if(!sdrag)return;const pt=svgPt(sdrag.svg,e),nx=snap(sdrag.ox+pt.x-sdrag.sx,.25),ny=snap(sdrag.oy+pt.y-sdrag.sy,.25);
+  if(nx!==num(sdrag.o.x)||ny!==num(sdrag.o.y)){sdrag.o.x=+nx.toFixed(2);sdrag.o.y=+ny.toFixed(2);sdrag.moved=true;drawSalon();sdrag.svg=$('#svs')}});
+addEventListener('pointerup',()=>{if(sdrag){const m=sdrag.moved;sdrag=null;if(m)salTouch(true)}});
+
 /* pasar al presupuesto */
 const findItem=re=>S.items.find(i=>re.test(i.name||''));
 async function toQuote(){const L=S.lay,r=layoutSum(L);
@@ -543,7 +637,7 @@ function renderUsers(){const me=(user?.email||'').toLowerCase();
   $('#addm').onsubmit=async e=>{e.preventDefault();const email=new FormData(e.target).get('email').trim().toLowerCase();const{error}=await sb.from('members').insert({email});if(error)toast(/duplicate/.test(error.message)?'Ese email ya está habilitado':'No se pudo: '+error.message);else{toast('Habilitado: '+email);loadMembers()}}}
 
 /* ================= EVENTOS ================= */
-app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-open],[data-itph],[data-pf],[data-openlay]');if(!t)return;const d=t.dataset;
+app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-open],[data-itph],[data-pf],[data-openlay],[data-opensal]');if(!t)return;const d=t.dataset;
   if(d.open){openQuote(d.open);render();scrollTo(0,0);return}
   if(t.id==='newq'){S.cur=newQuote();S.editing=S.cur.id;await put('quotes',S.cur);render();return}
   if(t.id==='back'){clearTimeout(saveT);if(S.cur)await put('quotes',S.cur);S.editing=null;S.cur=null;render();return}
@@ -566,7 +660,21 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='resetcond'){S.cur.conditions=brandOf(S.cur.brandId).conditions||'';touch(true);return}
   /* armados */
   if(t.id==='newlay2'){S.lay=newLayout();S.backTo=null;await put('layouts',S.lay);render();return}
-  if(d.openlay){openLayout(d.openlay);S.backTo=null;render();scrollTo(0,0);return}
+  if(d.openlay){openLayout(d.openlay);S.backTo=null;if(view()!=='armados')location.hash='#armados';render();scrollTo(0,0);return}
+  /* salones */
+  if(t.id==='newsal'){S.sal=newSalon();S.salSel=null;await put('salones',S.sal);render();return}
+  if(d.opensal){openSalon(d.opensal);render();scrollTo(0,0);return}
+  if(t.id==='salback'){clearTimeout(S.salT);await put('salones',S.sal);S.sal=null;render();return}
+  if(t.id==='saldup'){clearTimeout(S.salT);await put('salones',S.sal);const n=clone(S.sal);n.id=uid();n.name+=' (copia)';n.createdAt=n.updatedAt=Date.now();S.sal=n;await put('salones',n);render();toast('Copia creada');return}
+  if(t.id==='saldel'){if(await confirmar('Eliminar salón',`Se borra “${S.sal.name}”. Los armados no se borran.`)){clearTimeout(S.salT);await del('salones',S.sal.id);S.sal=null;render()}return}
+  if(t.id==='salpdf'){const Sa=S.sal,b=brandOf(Sa.brandId);return exportPdf(t,{build:h=>salonPage(h,Sa),imgs:[b.logo?blob(b.logo):''],name:'Salon '+(Sa.name||'')})}
+  if(t.id==='salglb')return exportSalonGlb(t);
+  if(d.sadd){const z=S.sal.zones[0]||{x:0,y:0,w:10,d:10};const k=d.sadd,id=uid();
+    if(k==='zone'){S.sal.zones.push({id,name:'Zona',x:num(z.x)+num(z.w)+1,y:num(z.y),w:6,d:6,h:num(z.h)});S.salSel='zone:'+id}
+    else{const dims={barra:[6,1.5,1.1],columna:[.5,.5,0],puerta:[1.6,1.5,0],otro:[2,1,1]}[k];S.sal.fixed.push({id,t:k,name:FIXK[k][0],x:num(z.x)+1,y:num(z.y)+1,w:dims[0],d:dims[1],h:dims[2]});S.salSel='fixed:'+id}
+    salTouch(true);return}
+  if(d.sdel){const[k,id]=d.sdel.split(':');const key={zone:'zones',fixed:'fixed',pl:'places'}[k];S.sal[key]=S.sal[key].filter(x=>x.id!==id);S.salSel=null;salTouch(true);return}
+  if(d.srot){const[id,dl]=d.srot.split(':');const pl=S.sal.places.find(x=>x.id===id),f=pl&&plFoot(pl);if(pl&&f){const c0=[(f.all.x0+f.all.x1)/2,(f.all.y0+f.all.y1)/2];pl.rot=((num(pl.rot)+ +dl)%360+360)%360;const a=plFoot(pl).all;pl.x=+(num(pl.x)+c0[0]-(a.x0+a.x1)/2).toFixed(2);pl.y=+(num(pl.y)+c0[1]-(a.y0+a.y1)/2).toFixed(2);salTouch(true)}return}
   if(t.id==='layback'){clearTimeout(laySaveT);await put('layouts',S.lay);S.lay=null;const b=S.backTo;S.backTo=null;
     if(b){S.quotes=S.quotes.map(q=>q);openQuote(b);location.hash='#presupuestos'}render();return}
   if(d.add){addEl(d.add);return}
@@ -597,8 +705,14 @@ app.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(d.p&&S.cur&&t.tagName!=='SELECT'&&t.type!=='checkbox'){setP(S.cur,d.p,t.value);touch(false);return}
   if(t.id==='lq'){S.lq=t.value;renderLayouts();const n=$('#lq');n.focus();n.setSelectionRange(n.value.length,n.value.length);return}
   if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;el[d.lp]=d.lp==='label'?t.value:num(t.value);layTouch(false);return}
+  if(d.so&&S.sal){const[k,id,f]=d.so.split(':');const o=(k==='zone'?S.sal.zones:k==='fixed'?S.sal.fixed:S.sal.places).find(x=>x.id===id);if(!o)return;o[f]=f==='name'?t.value:num(t.value);salTouch(false);return}
+  if(d.sk&&S.sal&&t.tagName!=='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
   if(d.lk&&S.lay&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.lay[d.lk]=d.lk==='w'||d.lk==='h'||d.lk==='dep'?Math.max(2,num(t.value)):t.value;layTouch(false);return}});
 app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
+  if(t.id==='addpl'&&t.value&&S.sal){const L=S.layouts.find(l=>l.id===t.value);const z=S.sal.zones[0]||{x:0,y:0,w:20,d:12};const id=uid();
+    S.sal.places.push({id,layoutId:L.id,x:+(num(z.x)+num(z.w)/2-(num(L.w)||12)/2).toFixed(2),y:+(num(z.y)+num(z.d)/2+(num(L.dep)||6)/2).toFixed(2),rot:0});S.salSel='pl:'+id;salTouch(true);return}
+  if(t.id==='walls'){S.salWalls=t.checked;renderSalon();return}
+  if(d.sk&&S.sal&&t.tagName==='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
   if(d.addto&&t.value){const it=S.items.find(i=>i.id===t.value);if(it){getP(S.cur,d.addto).push(itemToLine(it));touch(true)}return}
   if(d.p&&S.cur&&(t.tagName==='SELECT'||t.type==='checkbox')){const v=t.type==='checkbox'?t.checked:t.value;setP(S.cur,d.p,v);
     if(d.p==='brandId'&&!S.cur.conditions)S.cur.conditions=brandOf(v).conditions||'';touch(/adj$|currency|itemPhotos/.test(d.p));return}
@@ -619,6 +733,7 @@ app.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending&&!(document.act
 function rerender(col){const v=view();
   if(S.editing&&v==='presupuestos'){if(col!=='quotes')schedulePv();return}
   if(S.lay&&v==='armados')return;
+  if(S.sal&&v==='salones'){if(col==='layouts')drawSalon();return}
   if(document.activeElement&&app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&document.activeElement.id!=='qs'&&document.activeElement.id!=='iq'){S.pending=1;return}
   S.pending=0;render()}
 
@@ -638,9 +753,10 @@ async function _start(){
   sub('brands',a=>S.brands=a.sort((x,y)=>(x.order||0)-(y.order||0)));
   sub('quotes',a=>S.quotes=a);
   sub('layouts',a=>S.layouts=a);
+  sub('salones',a=>S.salones=a);
   sub('settings',a=>{const m=a.find(x=>x.id==='main');if(m)S.settings=m});
   loadMembers();
-  sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const col=(p.new&&p.new.col)||(p.old&&p.old.col);if(col)refreshSoon(col);else ['items','photos','brands','quotes','layouts','settings'].forEach(refreshSoon)}).subscribe();
+  sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const col=(p.new&&p.new.col)||(p.old&&p.old.col);if(col)refreshSoon(col);else ['items','photos','brands','quotes','layouts','salones','settings'].forEach(refreshSoon)}).subscribe();
   pvRO.observe(app);render()}
 $('#logout').onclick=async()=>{await sb.auth.signOut()};
 if(!window.supabase){app.innerHTML='<div class="status">No se pudo cargar la conexión. Revisá internet y recargá la página.</div>'}

@@ -14,6 +14,7 @@ Web interna de **Lucas Di Pardo** (DJ, Chivilcoy) y **Barisone Barbalace** (téc
 | Precios | Catálogo: categoría, unidad (unidad, m², metro, hora, evento, km), moneda USD/ARS, precio, costo interno, foto. Cotización del dólar en `settings/main.rate`. |
 | Fotos | Banco de fotos "Armados" / "Equipos". |
 | Marcas | Logo, colores, firma, Instagram y condiciones por marca (Lucas Di Pardo violeta; Barisone Barbalace blanco/gris con logo blanco). |
+| Salones | Plantas a escala (zonas rectangulares que pueden formar L, fijos: barra, columnas, puertas). Se ubican armados (girables de a 90°) y la web avisa si algo se sale de las paredes, pasa el techo o choca con un fijo. PDF de planta y `.glb` del salón con los armados. |
 | Usuarios | Emails habilitados (`members`). |
 
 ## Datos (Supabase, proyecto "Presupuestos", ref `pirbfzakwgmfdywrsppt`, sa-east-1)
@@ -32,6 +33,13 @@ Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - Pantallas viejas con `cols/rows/rot` se convierten a metros con `normEl()`.
 - En 3D/glb: eje Y arriba, metros, el frente mira a +Z.
 
+## Salón (`salones`)
+`{id, name, brandId, notes, zones:[{id,name,x,y,w,d,h}], fixed:[{id,t,name,x,y,w,d,h}], places:[{id,layoutId,x,y,rot}]}`
+- Planta con x hacia la derecha e y hacia abajo (como el plano). `h` de zona = techo (0 = sin dato, no se controla).
+- `fixed.t`: barra, columna, puerta (área de paso libre), otro.
+- Ubicación de un armado: `(x,y)` es la esquina frente-izquierda; `rot` 0/90/180/270 (horario). Con rot 0 el frente mira hacia abajo del plano. `plMap()` pasa coordenadas del armado al salón; al girar se compensa para que gire sobre su centro.
+- Primer salón cargado: Vallerga (Chivilcoy) desde el plano de una event planner: salón 24×12 + sector 15×6, deck Summit 4×4, carpa exterior 12×20, barra de cemento fija. Faltan techos y puertas.
+
 ## Presupuesto (`quotes`)
 `{title, client, contact, date, venue, brandId, status, currency, intro, packs:[{name, desc, rec, adj, adjVal, lines:[{itemId, name, unit, qty, w, h, price, cur, cost, note}]}], extras:[...], showExtraPrices, showLinePrices, photoIds, itemPhotos, layoutIds, conditions}`
 - Las líneas copian el precio al agregarse; "↻ Precios del catálogo" los refresca.
@@ -46,5 +54,5 @@ html2canvas 1.4.1 + jsPDF 2.5.1 (cdnjs). Hojas `.a4` de 794×1123 px (apaisadas 
 - Probar cambios con una copia local que reemplaza `window.supabase` por un mock en memoria (Supabase no es accesible desde el sandbox de Claude).
 
 ## Pendiente / ideas
-- Salones a escala (zonas rectangulares que forman L, barra fija, columnas, puertas) para ubicar armados y avisar techo / paredes / choques. Primer salón: Vallerga (Chivilcoy), con carpa exterior y deck Summit.
+- Cargar alturas de techo y puertas de Vallerga. Avisar choques entre dos armados ubicados en el mismo salón.
 - Recuperar contraseña: en Supabase → Authentication → URL Configuration, la Site URL tiene que ser la de GitHub Pages.
