@@ -721,10 +721,30 @@ async function toQuote(){const L=S.lay,r=layoutSum(L);
   q.packs[+pi].lines.push(...lines);if($('#tl',res).checked&&!q.layoutIds.includes(L.id))q.layoutIds.push(L.id);q.updatedAt=Date.now();
   await put('quotes',q);S.quotes=[...S.quotes.filter(x=>x.id!==q.id),q];S.lay=null;S.backTo=null;S.editing=q.id;S.cur=clone(q);location.hash='#presupuestos';render();toast('Pasado al presupuesto: revisá los precios');scrollTo(0,0)}
 
+
+/* alta de ítem en un cartel aparte */
+async function newItemModal(){let photoId='';const bx=document.createElement('div');const os=owners();
+  const opt=(arr,v)=>arr.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('');
+  bx.innerHTML=`<div class="grid"><label class="f" style="grid-column:1/-1">Nombre<input name="name" placeholder="ej: Cabezal Wash 19x15" required></label>
+   <label class="f">Categoría<select name="cat">${opt(CATS,'Iluminación')}</select></label><label class="f">Se cobra por<select name="unit">${opt(UNITS,'unidad')}</select></label>
+   <label class="f">Moneda<select name="cur">${opt(['USD','ARS'],'USD')}</select></label><label class="f">Precio de venta<input name="price" type="number" min="0" step="any" placeholder="0"></label>
+   <label class="f">Costo (opcional, solo interno)<input name="cost" type="number" min="0" step="any" placeholder="—"></label></div>
+   <p class="small muted" style="margin:14px 0 6px">Stock propio (opcional)</p><div class="grid">${os.map(o=>`<label class="f">${esc(o.name)}<input type="number" min="0" step="any" data-nst="${esc(o.id)}" placeholder="0"></label>`).join('')}</div>
+   <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><span class="pt" id="niph" style="width:64px;height:48px;border-radius:6px;background:var(--bg) center/cover;border:1px dashed var(--line);display:block"></span><button type="button" class="btn sm" id="nipick">Elegir foto</button></div>
+   <p class="small" id="nierr" style="color:var(--bad);margin:8px 0 0"></p>`;
+  bx.addEventListener('click',async e=>{if(e.target.id!=='nipick')return;const r=await pickPhotos(photoId?[photoId]:[],{single:true});if(r){photoId=r[0]||'';const ph=S.photos.find(p=>p.id===photoId),el=$('#niph',bx);el.style.cssText+=';'+(ph?bgi(ph.assetId)+';border-style:solid':'background-image:none')}});
+  setTimeout(()=>$('[name=name]',bx)?.focus(),50);
+  while(true){const r=await modal('Nuevo ítem',bx,{ok:'Agregar al catálogo',cancel:'Cancelar'});if(!r)return;
+    const g=n=>$(`[name=${n}]`,bx).value,name=g('name').trim();
+    if(!name){$('#nierr',bx).textContent='Ponele un nombre.';continue}
+    if(S.items.some(i=>(i.name||'').trim().toLowerCase()===name.toLowerCase())&&!bx.dataset.dupOk){$('#nierr',bx).textContent=`Ya hay un ítem que se llama “${name}”. Tocá "Agregar" de nuevo si igual querés otro.`;bx.dataset.dupOk='1';continue}
+    const stock={};$$('[data-nst]',bx).forEach(i=>{if(num(i.value))stock[i.dataset.nst]=num(i.value)});
+    const it={id:uid(),name,cat:g('cat'),unit:g('unit'),cur:g('cur'),price:num(g('price')),cost:num(g('cost')),photoId,stock,order:Date.now()};
+    S.iq='';if(await put('items',it)){S.items=[...S.items,it];S.flashItem=it.id;renderCatalog();toast(`Agregado: ${name}`)}return}}
 /* ---------- catálogo ---------- */
 function renderCatalog(){const f=S.iq.toLowerCase();const its=S.items.filter(i=>!f||((i.name||'')+' '+(i.cat||'')).toLowerCase().includes(f));
   const sel=(id,k,opts,v)=>`<select data-it="${esc(id)}" data-k="${k}">${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
-  const rows=CATS.map(c=>{const g=its.filter(i=>(i.cat||'Otros')===c);return g.length?`<tr class="catrow"><td colspan="8">${esc(c)}</td></tr>`+g.map(i=>{const ph=S.photos.find(p=>p.id===i.photoId);return `<tr>
+  const rows=CATS.map(c=>{const g=its.filter(i=>(i.cat||'Otros')===c);return g.length?`<tr class="catrow"><td colspan="8">${esc(c)}</td></tr>`+g.map(i=>{const ph=S.photos.find(p=>p.id===i.photoId);return `<tr ${S.flashItem===i.id?'class="flash" id="flashrow"':''}>
     <td><span class="pt" data-itph="${esc(i.id)}" style="${ph?bgi(ph.assetId)+';border-style:solid':''}" title="Elegir foto del equipo"></span></td>
     <td><input data-it="${esc(i.id)}" data-k="name" value="${esc(i.name)}" aria-label="Nombre">${num(i.price)?'':'<span class="np">Falta el precio</span>'}</td>
     <td>${sel(i.id,'cat',CATS,i.cat||'Otros')}</td><td>${sel(i.id,'unit',UNITS,i.unit||'unidad')}</td><td>${sel(i.id,'cur',['USD','ARS'],i.cur||'USD')}</td>
@@ -733,7 +753,8 @@ function renderCatalog(){const f=S.iq.toLowerCase();const its=S.items.filter(i=>
     <td><button class="btn ghost sm x" data-delit="${esc(i.id)}" aria-label="Eliminar">✕</button></td></tr>`}).join(''):''}).join('');
   app.innerHTML=`<div class="hrow"><div><h2>Precios</h2><p>Precio de venta por unidad de cada equipo o servicio. El costo es opcional y solo lo ven ustedes (para calcular la ganancia).</p></div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label class="rate">Dólar: $<input data-rate data-n value="${esc(S.settings.rate)}" aria-label="Cotización del dólar en pesos"></label><input class="search" id="iq" placeholder="Buscar" value="${esc(S.iq)}"><button class="btn pri" id="additem">+ Ítem</button></div></div>
-   <div class="card scroll" style="padding:4px 8px"><table class="tbl"><thead><tr><th>Foto</th><th style="min-width:200px">Ítem</th><th>Categoría</th><th>Se cobra por</th><th>Moneda</th><th style="min-width:100px">Precio</th><th style="min-width:90px">Costo</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="muted" style="padding:20px">No hay ítems todavía.</td></tr>'}</tbody></table></div>`}
+   <div class="card scroll" style="padding:4px 8px"><table class="tbl"><thead><tr><th>Foto</th><th style="min-width:200px">Ítem</th><th>Categoría</th><th>Se cobra por</th><th>Moneda</th><th style="min-width:100px">Precio</th><th style="min-width:90px">Costo</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="muted" style="padding:20px">No hay ítems todavía.</td></tr>'}</tbody></table></div>`
+  const fr=$('#flashrow');if(fr){fr.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>{S.flashItem=null;fr.classList.remove('flash')},2500)}}
 
 /* ---------- fotos ---------- */
 function renderPhotos(){const ks=['Todas','Armados','Equipos'];const ph=S.photos.filter(p=>S.pf==='Todas'||p.kind===S.pf).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
@@ -844,7 +865,7 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(d.owndel){const o=owners().find(x=>x.id===d.owndel);const n=S.items.filter(i=>num(i.stock?.[d.owndel])).length;
     if(await confirmar('Quitar dueño',n?`${o?.name} tiene equipo cargado en ${n} ítem${n>1?'s':''}: esas cantidades dejan de contar.`:`Se quita ${o?.name}.`,'Quitar')){S.settings.owners=owners().filter(x=>x.id!==d.owndel);await put('settings',{...S.settings,id:'main'});renderStock()}return}
   /* catálogo, fotos, marcas, usuarios */
-  if(t.id==='additem'){const it={id:uid(),name:'Nuevo ítem',cat:'Otros',unit:'unidad',cur:'USD',price:0,cost:0,photoId:'',order:Date.now()};S.iq='';await put('items',it);return}
+  if(t.id==='additem'){await newItemModal();return}
   if(d.delit){const it=S.items.find(i=>i.id===d.delit);if(await confirmar('Eliminar ítem',`Se quita “${it?.name}” del catálogo. Los presupuestos ya armados no cambian.`))del('items',d.delit);return}
   if(d.itph){const it=S.items.find(i=>i.id===d.itph);const r=await pickPhotos(it.photoId?[it.photoId]:[],{single:true});if(r){it.photoId=r[0]||'';put('items',it);renderCatalog()}return}
   if(d.pf){S.pf=d.pf;renderPhotos();return}
