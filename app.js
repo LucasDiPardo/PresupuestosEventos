@@ -12,8 +12,8 @@ const bgi=id=>id?`background-image:url('${esc(blob(id))}')`:'';
 const CATS=['Musicalización','Sonido','Iluminación','Pantallas LED','Efectos especiales','Escenarios y estructuras','Pisos y techos','Ambientación','Logística y viáticos','Otros'];
 const UNITS=['unidad','m²','metro','hora','evento','km'];
 const STATUS=['borrador','enviado','aceptado','perdido'];
-const VIEWS=['presupuestos','armados','salones','catalogo','fotos','marcas','usuarios'];
-const S={items:[],photos:[],brands:[],quotes:[],layouts:[],salones:[],sal:null,salSel:null,salWalls:false,members:[],settings:{rate:1200},cur:null,editing:null,lay:null,laySel:null,backTo:null,pf:'Todas',q:'',iq:''};
+const VIEWS=['presupuestos','armados','salones','catalogo','stock','fotos','marcas','usuarios'];
+const S={items:[],photos:[],brands:[],quotes:[],layouts:[],salones:[],subs:[],stab:'disp',sd0:'',sd1:'',sal:null,salSel:null,salWalls:false,members:[],settings:{rate:1200},cur:null,editing:null,lay:null,laySel:null,backTo:null,pf:'Todas',q:'',iq:''};
 let sb=null,user=null,saveT=null,laySaveT=null,pvT=null,started=false;
 const app=$('#app');
 
@@ -100,7 +100,7 @@ function render(){if(!user)return;
   if(v==='presupuestos')S.editing?renderEditor():renderList();
   else if(v==='armados')S.lay?renderDesigner():renderLayouts();
   else if(v==='salones')S.sal?renderSalon():renderSalones();
-  else if(v==='catalogo')renderCatalog();else if(v==='fotos')renderPhotos();else if(v==='marcas')renderBrands();else renderUsers();
+  else if(v==='catalogo')renderCatalog();else if(v==='stock')renderStock();else if(v==='fotos')renderPhotos();else if(v==='marcas')renderBrands();else renderUsers();
 }
 
 /* ---------- lista de presupuestos ---------- */
@@ -157,6 +157,8 @@ function renderEditor(){
       <div class="tots" data-tots="${i}"></div></div>`).join('')}
     <label class="ck"><input type="checkbox" data-p="showLinePrices" ${q.showLinePrices?'checked':''}> Mostrar al cliente el precio de cada ítem</label></div>
 
+   <div class="card sec"><h3>Stock y fechas</h3><div id="avail">${availHTML(q)}</div></div>
+
    <div class="card sec"><h3>Adicionales (no suman al total)</h3>
     ${q.extras.length?lh+q.extras.map((l,j)=>lineRow(l,`extras.${j}`)).join(''):'<p class="muted small" style="margin:4px 0">Servicios opcionales para ofrecer aparte.</p>'}
     <div class="adds"><select data-addto="extras">${catOptions()}</select><button class="btn sm" data-free="extras">+ Línea libre</button></div>
@@ -182,7 +184,7 @@ function updTotals(){const q=S.cur,c=q.currency||'USD';
   $$('[data-sub]').forEach(el=>{const l=getP(q,el.dataset.sub);if(l)el.textContent=fmt(lineTot(l,c),c)})}
 const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
 const setP=(o,p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((a,k)=>a[k],o)[last]=v};
-function touch(full){S.cur.updatedAt=Date.now();const s=$('#saved');if(s)s.textContent='Guardando…';clearTimeout(saveT);
+function touch(full){S.cur.updatedAt=Date.now();if(!full)setTimeout(updAvail,0);const s=$('#saved');if(s)s.textContent='Guardando…';clearTimeout(saveT);
   const q=S.cur;saveT=setTimeout(async()=>{await put('quotes',q);const s=$('#saved');if(s)s.textContent='Guardado'},900);
   if(full)renderEditor();else{updTotals();schedulePv()}}
 function itemToLine(it){return{id:uid(),itemId:it.id,name:it.name,unit:it.unit||'unidad',qty:1,w:'',h:'',price:num(it.price),cur:it.cur||'USD',cost:num(it.cost),note:''}}
@@ -427,7 +429,7 @@ function sumHTML(L){const r=layoutSum(L);return `<h3>Resumen</h3>${r.screens.map
      ${r.stages.map(s=>`<div class="sumrow"><span>Escenario ${fmtN(s.w)}×${fmtN(s.d)} h ${fmtN(s.h)}</span><b>${fmtN(s.m2)} m²</b></div>`).join('')}
      ${Object.entries(r.lights).map(([k,c])=>`<div class="sumrow"><span>${esc(KINDS[k]?.[0]||k)}</span><b>${c}</b></div>`).join('')}
      ${r.trussM?`<div class="sumrow"><span>Truss</span><b>${fmtN(r.trussM)} m</b></div>`:''}${r.towers?`<div class="sumrow"><span>Torres Layher</span><b>${r.towers}</b></div>`:''}${r.booths?`<div class="sumrow"><span>Cabina DJ</span><b>${r.booths}</b></div>`:''}
-     ${!L.els.length?'<p class="muted small">Vacío.</p>':''}`}
+     ${!L.els.length?'<p class="muted small">Vacío.</p>':''}${stockCheckHTML(L)}`}
 function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(!cv||!S.lay)return;if(S.lview==='3d'){clearTimeout(S.d3t);S.d3t=setTimeout(draw3D,60);return}cv.innerHTML=layoutSVG(S.lay,{sel:S.laySel,edit:true,view:S.lview||'front'})}
 function layTouch(full){S.lay.updatedAt=Date.now();const s=$('#lsaved');if(s)s.textContent='Guardando…';clearTimeout(laySaveT);const L=S.lay;
   laySaveT=setTimeout(async()=>{if(await put('layouts',L)){const s=$('#lsaved');if(s)s.textContent='Guardado'}},700);if(full)renderDesigner();else drawCanvas()}
@@ -606,6 +608,87 @@ addEventListener('keydown',e=>{if(!S.sal||!S.salSel||view()!=='salones'||/INPUT|
   else if((e.key==='Delete'||e.key==='Backspace')&&(k==='furn'||k==='pl')){e.preventDefault();S.sal[key]=S.sal[key].filter(x=>x.id!==id);S.salSel=null;salTouch(true)}});
 addEventListener('pointerup',()=>{if(sdrag){const m=sdrag.moved;sdrag=null;if(m)salTouch(true)}});
 
+
+/* ================= STOCK (cantidades por dueño, disponibilidad por fecha, subalquileres) ================= */
+const OWN_DEF=[{id:'lucas',name:'Lucas Di Pardo'},{id:'bb',name:'Barisone Barbalace'}];
+const owners=()=>Array.isArray(S.settings.owners)&&S.settings.owners.length?S.settings.owners:OWN_DEF;
+const stockOf=it=>Object.values(it?.stock||{}).reduce((a,v)=>a+num(v),0);
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const isDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
+const addDays=(d,n)=>{const[y,m,dd]=d.split('-').map(Number);return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10)};
+function daysBetween(a,b,max=93){const o=[];let d=a;while(d<=b&&o.length<max){o.push(d);d=addDays(d,1)}return o}
+const unitLbl=u=>u==='unidad'?'u.':u==='metro'?'m':u||'';
+function quoteSpan(q){if(!isDay(q.date))return null;return[addDays(q.date,-Math.max(0,Math.round(num(q.daysBefore??1)))),addDays(q.date,Math.max(0,Math.round(num(q.daysAfter??1))))]}
+function countedPack(q){const ps=q.packs||[];if(!ps.length)return null;const ch=ps.find(p=>p.id===q.chosenPack);if(ch)return ch;
+  return ps.reduce((a,p)=>packTot(p,'USD')>packTot(a,'USD')?p:a,ps[0])}
+function demandOf(q){const m={},p=countedPack(q);if(!p)return m;for(const l of p.lines||[])if(l.itemId)m[l.itemId]=(m[l.itemId]||0)+lineQty(l);return m}
+const subsOn=(itemId,day)=>S.subs.filter(s=>s.itemId===itemId&&s.from<=day&&day<=s.to).reduce((a,s)=>a+num(s.qty),0);
+/* uso de un ítem un día: reservas firmes (aceptados) y tentativas (enviados) */
+function useOn(itemId,day,exclId){const firm=[],tent=[];
+  for(const q of S.quotes){if(q.id===exclId||(q.status!=='aceptado'&&q.status!=='enviado'))continue;const sp=quoteSpan(q);if(!sp||day<sp[0]||day>sp[1])continue;
+    const n=demandOf(q)[itemId];if(!n)continue;(q.status==='aceptado'?firm:tent).push({q,n})}
+  return{firm,tent,f:firm.reduce((a,x)=>a+x.n,0),t:tent.reduce((a,x)=>a+x.n,0)}}
+/* peor día de un rango para un ítem */
+function availRange(it,days,exclId){let w=null;for(const d of days){const u=useOn(it.id,d,exclId),tot=stockOf(it)+subsOn(it.id,d),free=tot-u.f;
+  if(!w||free<w.free||(free===w.free&&free-u.t<w.free-w.t))w={day:d,tot,sub:subsOn(it.id,d),free,t:u.t,firm:u.firm,tent:u.tent}}return w}
+
+/* recuadro del presupuesto */
+function availHTML(q){const sp=quoteSpan(q),p=countedPack(q);
+  const packSel=(q.packs||[]).length>1?`<label class="f">Pack que cuenta para el stock<select data-p="chosenPack"><option value="">Automático (el más grande)</option>${q.packs.map(pk=>`<option value="${esc(pk.id)}" ${q.chosenPack===pk.id?'selected':''}>${esc(pk.name||'Pack')}</option>`).join('')}</select></label>`:'';
+  const head=`<div class="grid">${packSel}<label class="f">Días de armado antes<input type="number" min="0" step="1" data-p="daysBefore" value="${esc(q.daysBefore??1)}"></label><label class="f">Días de desarme después<input type="number" min="0" step="1" data-p="daysAfter" value="${esc(q.daysAfter??1)}"></label></div>`;
+  if(!sp)return head+'<p class="muted small" style="margin:10px 0 0">Poné la fecha del evento para ver si te da el equipo.</p>';
+  const dem=demandOf(q),ids=Object.keys(dem);const days=daysBetween(sp[0],sp[1]);
+  const st={aceptado:'Reserva el equipo',enviado:'Tentativo: todavía no reserva',borrador:'Borrador: no reserva',perdido:'Perdido: no reserva'}[q.status||'borrador'];
+  if(!ids.length)return head+`<p class="muted small" style="margin:10px 0 0">El pack no tiene ítems del catálogo para controlar.</p>`;
+  const rows=ids.map(id=>{const it=S.items.find(i=>i.id===id);if(!it)return '';const need=dem[id],w=availRange(it,days,q.id),falt=Math.max(0,need-w.free),risk=falt?0:Math.max(0,need-(w.free-w.t));
+    const who=[...w.firm.map(x=>x.q.title||'Sin título'),...w.tent.map(x=>(x.q.title||'Sin título')+' (tentativo)')];
+    return `<tr><td><b>${esc(it.name)}</b>${who.length?`<div class="muted small">También: ${esc([...new Set(who)].join(', '))}</div>`:''}</td><td class="num">${fmtN(need)} ${esc(unitLbl(it.unit))}</td><td class="num">${fmtN(w.free)}${w.sub?`<div class="muted small">incl. ${fmtN(w.sub)} subalq.</div>`:''}</td>
+      <td>${falt?`<span class="stk bad">Faltan ${fmtN(falt)}</span> <button class="btn sm" data-subadd="${esc(id)}:${falt}">Anotar subalquiler</button>`:risk?`<span class="stk warn">Justo: depende de un tentativo</span>`:`<span class="stk ok">Alcanza</span>`}</td></tr>`}).join('');
+  return head+`<p class="small" style="margin:10px 0 6px"><b>${dmy(sp[0])} al ${dmy(sp[1])}</b> · ${esc(p?.name||'')} · <span class="muted">${st}</span></p><div class="scroll"><table class="tbl"><thead><tr><th>Equipo</th><th class="num">Pide</th><th class="num">Libre</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted small" style="margin:6px 0 0">Solo avisa: no bloquea nada. "Libre" es el peor día del período, sin contar este presupuesto.</p>`}
+function updAvail(force){const el=$('#avail');if(el&&S.cur&&(force||!(document.activeElement&&el.contains(document.activeElement))))el.innerHTML=availHTML(S.cur)}
+
+async function subModal(pre={}){const bx=document.createElement('div');const sp=pre.span||[todayStr(),todayStr()];
+  bx.innerHTML=`<div class="grid"><label class="f" style="grid-column:1/-1">Equipo<select name="item">${S.items.map(i=>`<option value="${esc(i.id)}" ${i.id===pre.itemId?'selected':''}>${esc(i.name)} (${esc(i.unit)})</option>`).join('')}</select></label>
+    <label class="f">Cantidad<input name="qty" type="number" step="any" min="0" value="${esc(pre.qty||1)}"></label><label class="f">A quién se lo pedimos<input name="from" value="${esc(pre.prov||'')}" placeholder="Proveedor"></label>
+    <label class="f">Desde<input name="d0" type="date" value="${esc(sp[0])}"></label><label class="f">Hasta<input name="d1" type="date" value="${esc(sp[1])}"></label>
+    <label class="f" style="grid-column:1/-1">Nota<input name="note" value="${esc(pre.note||'')}" placeholder="Precio, quién lo busca, etc."></label></div>`;
+  const r=await modal('Anotar subalquiler o compra',bx,{ok:'Guardar',cancel:'Cancelar'});if(!r)return;
+  const g=n=>$(`[name=${n}]`,r).value;if(!isDay(g('d0'))||!isDay(g('d1'))||g('d1')<g('d0'))return toast('Revisá las fechas');
+  await put('subs',{id:uid(),itemId:g('item'),qty:num(g('qty')),prov:g('from'),from:g('d0'),to:g('d1'),note:g('note'),quoteId:pre.quoteId||'',createdAt:Date.now()});toast('Anotado')}
+
+/* sección Stock */
+function renderStock(){const tab=S.stab||'disp';
+  const tabs=`<div class="vtabs">${[['disp','Disponibilidad'],['cant','Cantidades'],['subs','Subalquileres']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-stab="${k}">${l}</button>`).join('')}</div>`;
+  let body='';
+  if(tab==='cant'){const os=owners();
+    const rows=CATS.map(c=>{const g=S.items.filter(i=>(i.cat||'Otros')===c);return g.length?`<tr class="catrow"><td colspan="${os.length+3}">${esc(c)}</td></tr>`+g.map(it=>`<tr><td>${esc(it.name)}</td><td class="muted">${esc(it.unit)}</td>${os.map(o=>`<td><input type="number" min="0" step="any" data-stk="${esc(it.id)}:${esc(o.id)}" value="${esc(num(it.stock?.[o.id])||'')}" placeholder="0" style="text-align:right;max-width:110px" aria-label="${esc(o.name)}"></td>`).join('')}<td class="num"><b data-stot="${esc(it.id)}">${fmtN(stockOf(it))}</b></td></tr>`).join(''):''}).join('');
+    body=`<p class="muted" style="margin:0 0 10px">Cuánto equipo propio tiene cada uno. Las pantallas van en m², el truss en metros, el resto en unidades (como en Precios).</p>
+    <div class="card sec" style="margin-bottom:12px"><h3>Dueños</h3><div class="chips">${os.map(o=>`<span class="chipx"><input data-own="${esc(o.id)}" value="${esc(o.name)}" style="border:0;background:none;padding:2px;width:${Math.max(8,o.name.length+1)}ch;font-weight:600;color:inherit" aria-label="Nombre del dueño">${os.length>1?`<button data-owndel="${esc(o.id)}" aria-label="Quitar dueño">✕</button>`:''}</span>`).join('')}<button class="btn sm" id="ownadd">+ Dueño</button></div></div>
+    <div class="card scroll" style="padding:4px 8px"><table class="tbl"><thead><tr><th style="min-width:200px">Equipo</th><th>Unidad</th>${os.map(o=>`<th>${esc(o.name)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table></div>`}
+  else if(tab==='subs'){const ss=[...S.subs].sort((a,b)=>(b.from||'').localeCompare(a.from||''));
+    body=`<div style="margin-bottom:10px"><button class="btn pri" id="subnew">+ Anotar subalquiler o compra</button></div>${ss.length?`<div class="card scroll" style="padding:4px 8px"><table class="tbl"><thead><tr><th>Equipo</th><th class="num">Cantidad</th><th>A quién</th><th>Fechas</th><th>Nota</th><th></th></tr></thead><tbody>${ss.map(s=>{const it=S.items.find(i=>i.id===s.itemId);return `<tr><td>${esc(it?.name||'Ítem borrado')}</td><td class="num">${fmtN(num(s.qty))} ${esc(unitLbl(it?.unit))}</td><td>${esc(s.prov||'—')}</td><td style="white-space:nowrap">${dmy(s.from)} – ${dmy(s.to)}</td><td class="muted">${esc(s.note||'')}</td><td><button class="btn ghost sm x" data-subdel="${esc(s.id)}" aria-label="Borrar">✕</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No hay subalquileres anotados. Suman al stock en las fechas que indiques.</div>'}`}
+  else{const d0=isDay(S.sd0)?S.sd0:todayStr(),d1=isDay(S.sd1)&&S.sd1>=d0?S.sd1:d0,days=daysBetween(d0,d1);
+    const evs=S.quotes.filter(q=>(q.status==='aceptado'||q.status==='enviado')&&quoteSpan(q)).filter(q=>{const sp=quoteSpan(q);return sp[1]>=d0&&sp[0]<=d1}).sort((a,b)=>a.date.localeCompare(b.date));
+    const up=S.quotes.filter(q=>(q.status==='aceptado'||q.status==='enviado')&&isDay(q.date)&&q.date>=todayStr()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,12);
+    const its=S.items.filter(it=>stockOf(it)>0||days.some(d=>useOn(it.id,d).f+useOn(it.id,d).t>0||subsOn(it.id,d)>0));
+    const rows=its.map(it=>{const w=availRange(it,days);const own=owners().filter(o=>num(it.stock?.[o.id])).map(o=>`${o.name.split(' ')[0]} ${fmtN(num(it.stock[o.id]))}`).join(' · ');
+      const who=[...new Set([...w.firm.map(x=>x.q.title||'Sin título'),...w.tent.map(x=>(x.q.title||'Sin título')+' (tent.)')])];
+      const cls=w.free<0?'bad':w.free-w.t<0?'warn':'ok';
+      return `<tr><td><b>${esc(it.name)}</b>${who.length?`<div class="muted small">${esc(who.join(', '))}</div>`:''}</td><td class="num">${fmtN(stockOf(it))} ${esc(unitLbl(it.unit))}${own?`<div class="muted small">${esc(own)}</div>`:''}</td><td class="num">${w.sub?'+'+fmtN(w.sub):'—'}</td><td class="num">${(()=>{const n=w.firm.reduce((a,x)=>a+x.n,0);return n?fmtN(n):'—'})()}</td><td class="num">${w.t?fmtN(w.t):'—'}</td><td class="num"><span class="stk ${cls}">${fmtN(w.free)}</span>${days.length>1&&cls!=='ok'?`<div class="muted small">el ${dmy(w.day)}</div>`:''}</td></tr>`}).join('');
+    body=`<div class="card sec" style="margin-bottom:12px"><div class="grid" style="max-width:520px"><label class="f">Desde<input type="date" id="sd0" value="${esc(d0)}"></label><label class="f">Hasta<input type="date" id="sd1" value="${esc(d1)}"></label></div>
+      ${up.length?`<p class="small muted" style="margin:10px 0 4px">Próximos eventos (tocá uno para ver ese día):</p><div class="chips">${up.map(q=>`<button class="chipx" style="padding:4px 12px;border:0;cursor:pointer;${q.status==='enviado'?'opacity:.7':''}" data-sday="${esc(q.date)}">${dmy(q.date)} · ${esc(q.title||'Sin título')}${q.status==='enviado'?' (tent.)':''}</button>`).join('')}</div>`:''}</div>
+      ${evs.length?`<p class="small" style="margin:0 0 8px">En este período: ${evs.map(q=>`<a href="#presupuestos" data-open="${esc(q.id)}" style="color:var(--acc)">${esc(q.title||'Sin título')}</a> (${q.status==='aceptado'?'reservado':'tentativo'}, ${dmy(quoteSpan(q)[0])}–${dmy(quoteSpan(q)[1])})`).join(' · ')}</p>`:'<p class="small muted" style="margin:0 0 8px">No hay eventos aceptados ni enviados en este período.</p>'}
+      ${its.length?`<div class="card scroll" style="padding:4px 8px"><table class="tbl"><thead><tr><th style="min-width:200px">Equipo</th><th class="num">Tenemos</th><th class="num">Subalq.</th><th class="num">Reservado</th><th class="num">Tentativo</th><th class="num">Libre</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Cargá las cantidades en la pestaña "Cantidades" para ver la disponibilidad.</div>'}
+      <p class="muted small" style="margin:8px 0 0">Reservado = presupuestos aceptados · Tentativo = enviados · Libre = tenemos + subalquilado − reservado (peor día del período). Rojo: falta equipo. Amarillo: alcanza solo si no se cierra un tentativo.</p>`}
+  app.innerHTML=`<div class="hrow"><div><h2>Stock</h2><p>Qué equipo hay, quién lo tiene y qué queda libre en cada fecha. Solo informa: nunca bloquea presupuestos ni armados.</p></div></div>${tabs}${body}`}
+
+/* armado contra el stock total (sin fecha) */
+function stockCheckHTML(L){const r=layoutSum(L),rows=[];const add=(it,need,label)=>{if(!need)return;const have=it?stockOf(it):0;rows.push(`<div class="sumrow"><span>${esc(label)}${it?'':' <span class="muted">(sin ítem en Precios)</span>'}</span><b class="${it&&have>=need?'':'stk-t'}">${fmtN(need)} / ${fmtN(have)}</b></div>`)};
+  add(findItem(/pantalla/i),r.m2,'Pantalla (m²)');add(findItem(/escenario|tarima/i),r.stageM2,'Escenario (m²)');
+  Object.entries(r.lights).forEach(([k,c])=>add(findItem(KINDS[k][2]),c,KINDS[k][0]));add(findItem(/truss/i),r.trussM,'Truss (m)');add(findItem(/layher|torre/i),r.towers,'Torres Layher');
+  return rows.length?`<h3 style="margin-top:14px">Contra el stock total</h3><p class="muted small" style="margin:0 0 4px">Usa / tenemos (sin mirar fechas).</p>${rows.join('')}`:''}
+
 /* pasar al presupuesto */
 const findItem=re=>S.items.find(i=>re.test(i.name||''));
 async function toQuote(){const L=S.lay,r=layoutSum(L);
@@ -698,7 +781,7 @@ function renderUsers(){const me=(user?.email||'').toLowerCase();
 
 /* ================= EVENTOS ================= */
 app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-open],[data-itph],[data-pf],[data-openlay],[data-opensal]');if(!t)return;const d=t.dataset;
-  if(d.open){openQuote(d.open);render();scrollTo(0,0);return}
+  if(d.open){e.preventDefault();openQuote(d.open);if(view()!=='presupuestos')location.hash='#presupuestos';render();scrollTo(0,0);return}
   if(t.id==='newq'){S.cur=newQuote();S.editing=S.cur.id;await put('quotes',S.cur);render();return}
   if(t.id==='back'){clearTimeout(saveT);if(S.cur)await put('quotes',S.cur);S.editing=null;S.cur=null;render();return}
   if(t.id==='pdf')return exportQuote(t);
@@ -751,6 +834,15 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='laypdf'){clearTimeout(laySaveT);put('layouts',S.lay);return exportLayout(t)}
   if(t.id==='laysave'){clearTimeout(laySaveT);if(await put('layouts',S.lay)){const s=$('#lsaved');if(s)s.textContent='Guardado';toast('Armado guardado')}return}
   if(d.turn!==undefined){turnSel(+d.turn);return}
+  /* stock */
+  if(d.stab){S.stab=d.stab;renderStock();return}
+  if(d.sday){S.sd0=S.sd1=d.sday;renderStock();return}
+  if(t.id==='subnew'){await subModal();return}
+  if(d.subadd){const[id,q]=d.subadd.split(':');await subModal({itemId:id,qty:+q,span:quoteSpan(S.cur),quoteId:S.cur?.id,note:S.cur?.title?'Para '+S.cur.title:''});updAvail(true);return}
+  if(d.subdel){const sb_=S.subs.find(x=>x.id===d.subdel);if(await confirmar('Borrar subalquiler',`Se borra el subalquiler de ${S.items.find(i=>i.id===sb_?.itemId)?.name||'este equipo'}.`,'Borrar'))del('subs',d.subdel);return}
+  if(t.id==='ownadd'){const os=clone(owners());os.push({id:uid(),name:'Nuevo dueño'});S.settings.owners=os;await put('settings',{...S.settings,id:'main'});renderStock();return}
+  if(d.owndel){const o=owners().find(x=>x.id===d.owndel);const n=S.items.filter(i=>num(i.stock?.[d.owndel])).length;
+    if(await confirmar('Quitar dueño',n?`${o?.name} tiene equipo cargado en ${n} ítem${n>1?'s':''}: esas cantidades dejan de contar.`:`Se quita ${o?.name}.`,'Quitar')){S.settings.owners=owners().filter(x=>x.id!==d.owndel);await put('settings',{...S.settings,id:'main'});renderStock()}return}
   /* catálogo, fotos, marcas, usuarios */
   if(t.id==='additem'){const it={id:uid(),name:'Nuevo ítem',cat:'Otros',unit:'unidad',cur:'USD',price:0,cost:0,photoId:'',order:Date.now()};S.iq='';await put('items',it);return}
   if(d.delit){const it=S.items.find(i=>i.id===d.delit);if(await confirmar('Eliminar ítem',`Se quita “${it?.name}” del catálogo. Los presupuestos ya armados no cambian.`))del('items',d.delit);return}
@@ -776,6 +868,10 @@ app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
     S.sal.places.push({id,layoutId:L.id,x:+(num(z.x)+num(z.w)/2-(num(L.w)||12)/2).toFixed(2),y:+(num(z.y)+num(z.d)/2+(num(L.dep)||6)/2).toFixed(2),rot:0});S.salSel='pl:'+id;salTouch(true);return}
   if(t.id==='walls'){S.salWalls=t.checked;renderSalon();return}
   if(d.sk&&S.sal&&t.tagName==='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
+  if(t.closest&&t.closest('#avail')){if(d.p&&S.cur&&t.tagName==='SELECT'){setP(S.cur,d.p,t.value);touch(false)}setTimeout(()=>updAvail(true),250);return}
+  if(d.stk){const[id,o]=d.stk.split(':');const it=S.items.find(i=>i.id===id);if(it){it.stock={...(it.stock||{}),[o]:num(t.value)};const b=$(`[data-stot="${id}"]`);if(b)b.textContent=fmtN(stockOf(it));await put('items',it)}return}
+  if(d.own){S.settings.owners=owners().map(x=>x.id===d.own?{...x,name:t.value.trim()||x.name}:x);put('settings',{...S.settings,id:'main'});return}
+  if(t.id==='sd0'||t.id==='sd1'){S[t.id]=t.value;if(t.id==='sd0'&&(!isDay(S.sd1)||S.sd1<t.value))S.sd1=t.value;renderStock();return}
   if(d.addto&&t.value){const it=S.items.find(i=>i.id===t.value);if(it){getP(S.cur,d.addto).push(itemToLine(it));touch(true)}return}
   if(d.p&&S.cur&&(t.tagName==='SELECT'||t.type==='checkbox')){const v=t.type==='checkbox'?t.checked:t.value;setP(S.cur,d.p,v);
     if(d.p==='brandId'&&!S.cur.conditions)S.cur.conditions=brandOf(v).conditions||'';touch(/adj$|currency|itemPhotos/.test(d.p));return}
@@ -794,7 +890,7 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 app.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending&&!(document.activeElement&&app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))rerender()},50));
 
 function rerender(col){const v=view();
-  if(S.editing&&v==='presupuestos'){if(col!=='quotes')schedulePv();return}
+  if(S.editing&&v==='presupuestos'){if(col!=='quotes')schedulePv();updAvail();return}
   if(S.lay&&v==='armados')return;
   if(S.sal&&v==='salones'){if(col==='layouts')drawSalon();return}
   if(document.activeElement&&app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&document.activeElement.id!=='qs'&&document.activeElement.id!=='iq'){S.pending=1;return}
@@ -817,9 +913,10 @@ async function _start(){
   sub('quotes',a=>S.quotes=a);
   sub('layouts',a=>S.layouts=a);
   sub('salones',a=>S.salones=a);
+  sub('subs',a=>S.subs=a);
   sub('settings',a=>{const m=a.find(x=>x.id==='main');if(m)S.settings=m});
   loadMembers();
-  sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const col=(p.new&&p.new.col)||(p.old&&p.old.col);if(col)refreshSoon(col);else ['items','photos','brands','quotes','layouts','salones','settings'].forEach(refreshSoon)}).subscribe();
+  sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const col=(p.new&&p.new.col)||(p.old&&p.old.col);if(col)refreshSoon(col);else ['items','photos','brands','quotes','layouts','salones','subs','settings'].forEach(refreshSoon)}).subscribe();
   pvRO.observe(app);render()}
 $('#logout').onclick=async()=>{await sb.auth.signOut()};
 if(!window.supabase){app.innerHTML='<div class="status">No se pudo cargar la conexión. Revisá internet y recargá la página.</div>'}

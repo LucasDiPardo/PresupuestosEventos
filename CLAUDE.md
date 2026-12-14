@@ -12,13 +12,14 @@ Web interna de **Lucas Di Pardo** (DJ, Chivilcoy) y **Barisone Barbalace** (téc
 | Presupuestos | Packs con líneas del catálogo (cantidad × precio, m² = ancho × alto), ajuste por descuento % o precio final, adicionales que no suman, fotos y armados adjuntos, vista previa A4 en vivo y PDF. |
 | Armados | Diseñador de montajes a escala en metros: pantallas LED (de a 0,5 m), escenarios, cabina DJ, Beam, cabezal strobo, strobo, spot, torres Layher, truss, persona de escala. Vistas frente / planta / costado / 3D, giro, PDF de planos sin precios, exportación `.glb` para Blender, "Pasar a presupuesto". |
 | Precios | Catálogo: categoría, unidad (unidad, m², metro, hora, evento, km), moneda USD/ARS, precio, costo interno, foto. Cotización del dólar en `settings/main.rate`. |
+| Stock | Cantidades propias por dueño en cada ítem del catálogo (`item.stock = {ownerId: cantidad}`, dueños en `settings/main.owners`), disponibilidad por rango de fechas y subalquileres/compras (`subs`). Solo informa, nunca bloquea. |
 | Fotos | Banco de fotos "Armados" / "Equipos". |
 | Marcas | Logo, colores, firma, Instagram y condiciones por marca (Lucas Di Pardo violeta; Barisone Barbalace blanco/gris con logo blanco). |
 | Salones | Plantas a escala (zonas rectangulares que pueden formar L, fijos: barra, columnas, puertas; mesas, living, piso metalizado y techo espejado). Se ubican armados (girables de a 90°) y la web avisa si algo se sale de las paredes, pasa el techo o choca con un fijo. PDF de planta y `.glb` del salón con los armados. |
 | Usuarios | Emails habilitados (`members`). |
 
 ## Datos (Supabase, proyecto "Presupuestos", ref `pirbfzakwgmfdywrsppt`, sa-east-1)
-- Tabla genérica `public.docs(col, id, data jsonb, updated_at)`, PK `(col,id)`. Colecciones: `items`, `photos`, `brands`, `quotes`, `layouts`, `salones`, `settings`.
+- Tabla genérica `public.docs(col, id, data jsonb, updated_at)`, PK `(col,id)`. Colecciones: `items`, `photos`, `brands`, `quotes`, `layouts`, `salones`, `subs`, `settings`.
 - `app.js` expone un adaptador tipo `db.collection(col).onSnapshot()` / `db.doc('col/id').set()|delete()` sobre esa tabla + Realtime (`postgres_changes` en `docs`).
 - `public.members(email)`: lista blanca. RLS en `docs`, `members` y Storage: solo usuarios autenticados cuyo email está en `members` (`public.is_member()`).
 - Triggers: `autoconfirm_member` (confirma el email al registrarse si está en `members`) y `confirm_existing_member` (confirma cuentas ya creadas al agregarlas).
@@ -44,6 +45,12 @@ Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 ## Presupuesto (`quotes`)
 `{title, client, contact, date, venue, brandId, status, currency, intro, packs:[{name, desc, rec, adj, adjVal, lines:[{itemId, name, unit, qty, w, h, price, cur, cost, note}]}], extras:[...], showExtraPrices, showLinePrices, photoIds, itemPhotos, layoutIds, conditions}`
 - Las líneas copian el precio al agregarse; "↻ Precios del catálogo" los refresca.
+- Stock: `chosenPack` (id del pack que cuenta; si falta, el de mayor total), `daysBefore`/`daysAfter` (por defecto 1). `status` aceptado = reserva firme, enviado = tentativo, borrador/perdido no cuentan. Ocupa de `date − daysBefore` a `date + daysAfter`. Los adicionales no reservan.
+
+## Stock (`subs` y cálculo)
+- `subs`: `{id, itemId, qty, prov, from, to, note, quoteId}`: suman al stock en esas fechas (subalquiler o compra temporal).
+- Libre de un día = stock propio (suma de dueños) + subalquilado − reservado firme. Se informa el peor día del rango. Amarillo si alcanza solo sin los tentativos.
+- Armados: "Contra el stock total" compara lo dibujado con el stock total (sin fechas) usando los mismos ítems que "Pasar a presupuesto" (`findItem`).
 
 ## PDF
 html2canvas 1.4.1 + jsPDF 2.5.1 (cdnjs). Hojas `.a4` de 794×1123 px (apaisadas `.a4.land` 1123×794). Paginación: se agregan secciones y se pasa de hoja si `scrollHeight` desborda. html2canvas no soporta `object-fit`: las imágenes van como `background-image`. Evitar `background-clip:text`.
