@@ -311,6 +311,14 @@ function sumChips(L){const r=layoutSum(L),o=[];
   if(r.tables)o.push(`${r.tables} mesa${r.tables>1?'s':''} · ${r.seats} lugares`);
   if(r.trussM)o.push(`Truss ${fmtN(r.trussM)} m`);if(r.towers)o.push(`${r.towers} torre${r.towers>1?'s':''} Layher`);if(r.booths)o.push('Cabina DJ');
   return o}
+/* giro visto de arriba (yaw, grados, horario). x' = a·cos − c·sin, z' = a·sin + c·cos (c = +z hacia el público) */
+const yawOf=e=>((num(e.yaw)%360)+360)%360;
+const rotLocal=(a,c,deg)=>{const t=deg*Math.PI/180,co=Math.cos(t),si=Math.sin(t);return[a*co-c*si,a*si+c*co]};
+function projBox(e){const b=box(e),y=yawOf(e);if(!y)return null;const t=y*Math.PI/180,co=Math.abs(Math.cos(t)),si=Math.abs(Math.sin(t));
+  return{W:b.w*co+b.d*si,D:b.w*si+b.d*co,cx:num(e.x)+b.w/2,cz:num(e.z)+b.d/2}}
+/* copia para dibujar de frente o de costado: misma caja que ocupa girada */
+function projEl(e){const p=projBox(e);if(!p||e.t==='light'||e.t==='person')return e;const c={...e,w:p.W,d:p.D,x:p.cx-p.W/2,z:p.cz-p.D/2,_yaw:yawOf(e),_orig:e};
+  if(e.t==='table')c._sp=chairSpots(e).map(([a,z])=>rotLocal(a,z,yawOf(e)));return c}
 function elSVG(e,selId){const b=box(e),x=num(e.x),y=-(num(e.y)+b.h),w=b.w,h=b.h,o=[];const fs=v=>v.toFixed(3);
   if(e.t==='screen'){o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="#101a30"/>`);
     for(let i=1;i<w-1e-6;i++)o.push(`<line x1="${fs(x+i)}" y1="${fs(y)}" x2="${fs(x+i)}" y2="${fs(y+h)}" stroke="#22304f" stroke-width=".012"/>`);
@@ -334,7 +342,7 @@ function elSVG(e,selId){const b=box(e),x=num(e.x),y=-(num(e.y)+b.h),w=b.w,h=b.h,
         `<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height=".22" fill="${col}" stroke="#94a3b8" stroke-width=".02" rx=".02"/><line x1="${fs(x+.05)}" y1="${fs(y+.11)}" x2="${fs(x+w-.05)}" y2="${fs(y+.11)}" stroke="#fde68a" stroke-width=".03"/>`)}
     else{if(L_RAYS)o.push(`<polygon points="${fs(cx-.08)},${fs(by-.32)} ${fs(cx+.08)},${fs(by-.32)} ${fs(cx+.32)},${fs(by-2.2)} ${fs(cx-.32)},${fs(by-2.2)}" fill="${col}" opacity=".13"/>`);
       o.push(`<rect x="${fs(x)}" y="${fs(by-.1)}" width="${fs(w)}" height=".1" fill="#3f3f46" stroke="${col}" stroke-width=".015"/><circle cx="${fs(cx)}" cy="${fs(by-.28)}" r=".15" fill="#27272a" stroke="${col}" stroke-width=".035"/>`)}}
-  else if(e.t==='table'){const cl=hex(e.color,'#e7e5e4'),sp=chairSpots(e).filter(c=>c[1]<-.01),by=-num(e.y);
+  else if(e.t==='table'){const cl=hex(e.color,'#e7e5e4'),sp=(e._sp||chairSpots(e)).filter(c=>c[1]<-.01),by=-num(e.y);
     sp.forEach(([cx])=>o.push(`<rect x="${fs(x+w/2+cx-.21)}" y="${fs(by-.98)}" width=".42" height=".55" rx=".05" fill="#44403c" stroke="#78716c" stroke-width=".015"/>`));
     if(e.kind==='round')o.push(`<path d="M${fs(x)} ${fs(by)} L${fs(x+.08)} ${fs(y+.04)} Q${fs(x+w/2)} ${fs(y-.03)} ${fs(x+w-.08)} ${fs(y+.04)} L${fs(x+w)} ${fs(by)} Z" fill="${cl}" stroke="rgba(0,0,0,.25)" stroke-width=".015"/>`);
     else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="${cl}" stroke="rgba(0,0,0,.25)" stroke-width=".015"/><line x1="${fs(x)}" y1="${fs(y+.05)}" x2="${fs(x+w)}" y2="${fs(y+.05)}" stroke="rgba(0,0,0,.18)" stroke-width=".02"/>`);
@@ -365,7 +373,7 @@ function elFlat(e,v,selId){const{u,v:vv,du,dv}=uvOf(e,v),x=u,y=-(vv+dv),o=[];con
   else if(e.t==='table'){const cl=hex(e.color,'#e7e5e4'),cx=x+du/2,cy=y+dv/2;
     if(v==='top'){chairSpots(e).forEach(([a,b])=>o.push(`<rect x="${fs(cx+a-.21)}" y="${fs(cy+b-.21)}" width=".42" height=".42" rx=".07" fill="#44403c" stroke="#78716c" stroke-width=".02"/>`));
       o.push(e.kind==='round'?`<circle cx="${fs(cx)}" cy="${fs(cy)}" r="${fs(du/2)}" fill="${cl}" stroke="rgba(0,0,0,.3)" stroke-width=".02"/>`:`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="${cl}" stroke="rgba(0,0,0,.3)" stroke-width=".02"/>`)}
-    else{const by=-vv;chairSpots(e).map(c=>c[1]).filter((v,i,a)=>a.indexOf(v)===i).forEach(zc=>o.push(`<rect x="${fs(x+du/2-zc-.21)}" y="${fs(by-.95)}" width=".42" height=".5" rx=".05" fill="#44403c"/>`));
+    else{const by=-vv;(e._sp||chairSpots(e)).map(c=>Math.round(c[1]*20)/20).filter((v,i,a)=>a.indexOf(v)===i).forEach(zc=>o.push(`<rect x="${fs(x+du/2-zc-.21)}" y="${fs(by-.95)}" width=".42" height=".5" rx=".05" fill="#44403c"/>`));
       o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="${cl}" stroke="rgba(0,0,0,.25)" stroke-width=".015"/>`)}}
   else if(e.t==='shape'){const col=shapeColor(e),op=e.finish==='trans'?'.35':'.9',a=e.axis||'y',normal=v==='top'?'y':'x';
     const round=e.shape==='sphere'||((e.shape==='cylinder'||e.shape==='cone')&&a===normal);
@@ -379,7 +387,7 @@ function elFlat(e,v,selId){const{u,v:vv,du,dv}=uvOf(e,v),x=u,y=-(vv+dv),o=[];con
     const lab=e.t==='screen'?(e.label||'Pantalla')+' '+fmtN(box(e).w)+'×'+fmtN(box(e).h):e.t==='stage'?'Escenario h '+fmtN(box(e).h):e.t==='booth'?'Cabina':e.t==='tower'?'Layher':'';
     if(lab&&du>=.8){const f=Math.min(.2,du*.9/(.6*lab.length));const inside=dv>=f*1.6;o.push(`<text x="${fs(x+du/2)}" y="${fs(inside?y+dv/2+f*.35:y-.06)}" font-size="${fs(f)}" fill="${e.t==='screen'?'#7dd3fc':'#d4d4d8'}" text-anchor="middle">${esc(lab)}</text>`)}}
   if(selId===e.id)o.push(`<rect x="${fs(x-.06)}" y="${fs(y-.06)}" width="${fs(du+.12)}" height="${fs(dv+.12)}" fill="none" stroke="#f59e0b" stroke-width=".035" stroke-dasharray=".12 .08"/>`);
-  return `<g data-id="${esc(e.id)}">${o.join('')}</g>`}
+  const yw=v==='top'?yawOf(e):0;return `<g data-id="${esc(e.id)}"${yw?` transform="rotate(${yw} ${fs(x+du/2)} ${fs(y+dv/2)})"`:''}>${o.join('')}</g>`}
 function layoutSVG(L,{sel=null,edit=false,fit=null,view='front'}){const[U,V]=spaceOf(L,view),p=.7,top=.3,bot=view==='front'?.75:1.0;
   let sz='';if(fit){const a=(U+p*2)/(V+top+bot),pw=Math.min(fit[0],fit[1]*a);sz=`width="${Math.round(pw)}" height="${Math.round(pw/a)}" style="width:${Math.round(pw)}px;height:${Math.round(pw/a)}px"`}
   const vb=`${-p} ${-(V+top)} ${U+p*2} ${V+top+bot}`;const g=[];
@@ -392,9 +400,9 @@ function layoutSVG(L,{sel=null,edit=false,fit=null,view='front'}){const[U,V]=spa
   if(view==='top')g.push(`<text x="${U/2}" y=".85" font-size=".22" fill="#a1a1aa" text-anchor="middle" font-weight="700">▼ FRENTE · PÚBLICO</text>`);
   if(view==='side')g.push(`<text x="0" y=".85" font-size=".22" fill="#a1a1aa" font-weight="700">◀ FRENTE · PÚBLICO</text>`);
   const els=[...(L.els||[])];
-  if(view==='front')els.sort((a,b)=>(num(b.z)-num(a.z))||ORDER[a.t]-ORDER[b.t]).forEach(e=>g.push(elSVG(e,sel)));
+  if(view==='front')els.map(projEl).sort((a,b)=>(num(b.z)-num(a.z))||ORDER[a.t]-ORDER[b.t]).forEach(e=>g.push(elSVG(e,sel)));
   else if(view==='top')els.sort((a,b)=>(num(a.y)+box(a).h)-(num(b.y)+box(b).h)).forEach(e=>g.push(elFlat(e,'top',sel)));
-  else els.sort((a,b)=>num(a.x)-num(b.x)).forEach(e=>g.push(elFlat(e,'side',sel)));
+  else els.map(projEl).sort((a,b)=>num(a.x)-num(b.x)).forEach(e=>g.push(elFlat(e,'side',sel)));
   g.push(`<line x1="${-p}" y1="0" x2="${U+p}" y2="0" stroke="#71717a" stroke-width=".035"/>`);
   return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" font-family="Poppins, Arial, sans-serif" ${sz} ${edit?'id="cvs"':''}>${g.join('')}</svg>`}
 
@@ -405,7 +413,7 @@ function buildScene(L){const T=THREE,sc=new T.Scene(),W=num(L.w)||12,D=num(L.dep
   const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,metalness:.1,...o});
   const floor=new T.Mesh(new T.PlaneGeometry(W,D),mat('#2a2a30'));floor.rotation.x=-Math.PI/2;floor.name='Piso '+fmtN(W)+'x'+fmtN(D);sc.add(floor);
   for(const e of L.els||[]){const b=box(e),g=new T.Group();g.name=(TNAME[e.t]||e.t)+(e.t==='light'?' '+(KINDS[e.kind]?.[0]||''):'')+(e.label?' '+e.label:'')+` ${fmtN(b.w)}x${fmtN(b.h)}x${fmtN(b.d)}`;
-    g.position.set(num(e.x)+b.w/2-W/2,num(e.y)+b.h/2,D/2-(num(e.z)+b.d/2));g.rotation.z=-num(e.ang)*Math.PI/180;
+    g.position.set(num(e.x)+b.w/2-W/2,num(e.y)+b.h/2,D/2-(num(e.z)+b.d/2));g.rotation.order='YXZ';g.rotation.y=-yawOf(e)*Math.PI/180;g.rotation.z=-num(e.ang)*Math.PI/180;
     const add=(geo,m,name)=>{const me=new T.Mesh(geo,m);me.name=name||g.name;g.add(me);return me};
     if(e.t==='screen'){add(new T.BoxGeometry(b.w,b.h,b.d),mat('#0b1222'));const f=add(new T.PlaneGeometry(b.w*.98,b.h*.96),mat('#1d4ed8',{emissive:'#1e3a8a',emissiveIntensity:.8}),g.name+' (cara LED)');f.position.z=b.d/2+.001}
     else if(e.t==='stage')add(new T.BoxGeometry(b.w,b.h,b.d),mat('#3f3f46'));
@@ -459,7 +467,7 @@ function newLayout(base){const L=base?clone(base):{w:12,h:6,dep:6,els:[],notes:'
 function openLayout(id){const L=S.layouts.find(l=>l.id===id);if(!L)return;S.lay=clone(L);S.lay.els??=[];S.lay.els.forEach(normEl);S.laySel=null}
 function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r=layoutSum(L);
   const n=(k,l,v,step='.25',min='0')=>`<label class="f">${l}<input type="number" step="${step}" min="${min}" data-lp="${k}" value="${esc(v)}"></label>`;
-  let props='<p class="muted small" style="margin:0">Tocá un elemento del dibujo para editarlo. Arrastralo para moverlo en la vista que estés mirando (en la planta lo movés hacia atrás o adelante); con las flechas lo corrés de a 25 cm y con la R lo girás.</p>';
+  let props='<p class="muted small" style="margin:0">Tocá un elemento del dibujo para editarlo. Arrastralo para moverlo en la vista que estés mirando (en la planta lo movés hacia atrás o adelante); con las flechas lo corrés de a 25 cm. La R lo gira (en Planta, visto de arriba; en Frente, lo inclina).</p>';
   if(e){const b=box(e);props=`<h3>${esc(TNAME[e.t])}${e.t==='light'?' · '+esc(KINDS[e.kind]?.[0]||''):''}</h3><div class="grid">`;
     if(e.t==='screen')props+=n('w','Ancho (m)',e.w,'.5','.5')+n('h','Alto (m)',e.h,'.5','.5')+`<label class="f" style="grid-column:1/-1">Nombre (opcional)<input data-lp="label" value="${esc(e.label||'')}" placeholder="ej: Central, Lateral izq."></label>`;
     else if(e.t==='stage')props+=n('w','Ancho (m)',e.w)+n('d','Fondo (m)',e.d)+n('h','Altura (m)',e.h,'.05');
@@ -472,8 +480,10 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
       (e.kind==='tablon'?`<label class="f">Sillas<select data-lp="chairs"><option value="back" ${e.chairs!=='both'?'selected':''}>De un lado (mirando al público)</option><option value="both" ${e.chairs==='both'?'selected':''}>De los dos lados</option></select></label>`:'')+
       `<label class="f">Color del mantel<input type="color" data-lp="color" value="${hex(e.color,'#e7e5e4')}" style="height:40px;padding:2px"></label><label class="f">Nombre (opcional)<input data-lp="label" value="${esc(e.label||'')}" placeholder="ej: Mesa principal"></label>`;
     props+=n('x','Desde la izquierda (m)',e.x,'.05')+n('y','Altura desde el piso (m)',e.y,'.05')+n('z','Desde el frente hacia atrás (m)',num(e.z),'.05')+(['screen','booth','truss','tower'].includes(e.t)?n('d','Fondo (m)',dOf(e),'.05','.05'):'')+`</div>
-    <div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">Giro</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px">
-      <button class="btn sm" data-turn="-15" title="Girar a la izquierda">⟲ 15°</button><input type="number" step="5" data-lp="ang" value="${esc(num(e.ang))}" aria-label="Giro en grados" style="width:80px">°<button class="btn sm" data-turn="15" title="Girar a la derecha">⟳ 15°</button><button class="btn sm ghost" data-turn="0">Recto</button></div></div>
+    <div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">Girar (visto de arriba)</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">
+      <button class="btn sm" data-yaw="-90">⟲ 90°</button><button class="btn sm" data-yaw="-15">⟲ 15°</button><input type="number" step="5" data-lp="yaw" value="${esc(num(e.yaw))}" aria-label="Giro visto de arriba, en grados" style="width:74px">°<button class="btn sm" data-yaw="15">⟳ 15°</button><button class="btn sm" data-yaw="90">⟳ 90°</button></div></div>
+    <div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">Inclinar (visto de frente)</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px">
+      <button class="btn sm" data-turn="-15" title="Inclinar a la izquierda">⟲ 15°</button><input type="number" step="5" data-lp="ang" value="${esc(num(e.ang))}" aria-label="Inclinación en grados" style="width:74px">°<button class="btn sm" data-turn="15" title="Inclinar a la derecha">⟳ 15°</button><button class="btn sm ghost" data-turn="0">Derecho</button></div></div>
     ${e.t==='screen'?`<p class="small" style="margin:8px 0 0"><b>${fmtN(b.w)} × ${fmtN(b.h)} m</b> · ${fmtN(b.w*b.h)} m²</p>`:''}
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>
     <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:600">Repetir en grilla (techos, filas)</summary><div class="grid" style="margin-top:8px"><label class="f">A lo ancho<input type="number" min="1" step="1" id="repx" value="4"></label><label class="f">Hacia atrás<input type="number" min="1" step="1" id="repz" value="1"></label><label class="f">Separación (m)<input type="number" min="0" step=".05" id="repg" value=".5"></label></div><button class="btn sm" id="repgo" style="margin-top:8px">Repetir</button><p class="muted small" style="margin:6px 0 0">Crea copias a la derecha y hacia atrás de este elemento.</p></details>`}
@@ -512,6 +522,7 @@ function addEl(spec){const L=S.lay,[t,kind]=spec.split(':'),W=num(L.w)||12;let e
   if(t==='screen')Object.assign(e,{w:3,h:2,y:1,x:W/2-1.5,z:2});else if(t==='stage')Object.assign(e,{w:3,h:.5,d:2.4});else if(t==='booth')Object.assign(e,{w:1.5,h:1.1,x:W/2-.75});
   else if(t==='light')Object.assign(e,{kind,x:W/2-.2});else if(t==='tower')Object.assign(e,{w:2.5,h:4});else if(t==='truss')Object.assign(e,{w:6,h:.3,y:4.5,x:W/2-3});else if(t==='person')e.x=.5;
   L.els.push(e);S.laySel=e.id;layTouch(true)}
+function yawSel(d){const el=S.lay?.els.find(x=>x.id===S.laySel);if(!el)return;let v=((num(el.yaw)+d)%360+360)%360;if(v>180)v-=360;el.yaw=v;layTouch(true)}
 function turnSel(d){const el=S.lay?.els.find(x=>x.id===S.laySel);if(!el)return;el.ang=d===0?0:((num(el.ang)+d)%360+360)%360;if(el.ang>180)el.ang-=360;layTouch(true)}
 const snap=(v,s)=>Math.round(v/s)*s;
 let drag=null;
@@ -528,7 +539,7 @@ function svgPt(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;r
 addEventListener('keydown',e=>{if(!S.lay||!S.laySel||S.lview==='3d'||view()!=='armados'||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;
   const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;const d={ArrowLeft:[-.25,0],ArrowRight:[.25,0],ArrowUp:[0,.25],ArrowDown:[0,-.25]}[e.key];
   if(d){e.preventDefault();const[a,b]=VAX[S.lview]||VAX.front;el[a]=+Math.max(0,num(el[a])+d[0]).toFixed(2);el[b]=+Math.max(0,num(el[b])+d[1]).toFixed(2);layTouch(true)}
-  else if(e.key==='r'||e.key==='R'){e.preventDefault();turnSel(e.shiftKey?-15:15)}
+  else if(e.key==='r'||e.key==='R'){e.preventDefault();(S.lview==='top'?yawSel:turnSel)(e.shiftKey?-15:15)}
   else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();S.lay.els=S.lay.els.filter(x=>x.id!==el.id);S.laySel=null;layTouch(true)}});
 
 /* ================= SALONES (planta a escala + armados ubicados) ================= */
@@ -562,7 +573,7 @@ function plMap(pl,lx,lz){const vx=lx,vy=-lz,r=((num(pl.rot)%360)+360)%360;let X,
 function plRect(pl,x0,z0,x1,z1){const p=[plMap(pl,x0,z0),plMap(pl,x1,z0),plMap(pl,x0,z1),plMap(pl,x1,z1)];
   return{x0:Math.min(...p.map(q=>q[0])),y0:Math.min(...p.map(q=>q[1])),x1:Math.max(...p.map(q=>q[0])),y1:Math.max(...p.map(q=>q[1]))}}
 function plFoot(pl){const L=S.layouts.find(l=>l.id===pl.layoutId);if(!L)return null;
-  const els=(L.els||[]).map(e=>{const b=box(e);return{e,b,top:num(e.y)+b.h,...plRect(pl,num(e.x),num(e.z),num(e.x)+b.w,num(e.z)+b.d)}});
+  const els=(L.els||[]).map(e=>{const b=box(e),p=projBox(e);return{e,b,top:num(e.y)+b.h,...(p?plRect(pl,p.cx-p.W/2,p.cz-p.D/2,p.cx+p.W/2,p.cz+p.D/2):plRect(pl,num(e.x),num(e.z),num(e.x)+b.w,num(e.z)+b.d))}});
   const all=plRect(pl,0,0,num(L.w)||12,num(L.dep)||6);return{L,els,all}}
 const ov=(a,b,eps=.01)=>a.x0<b.x1-eps&&a.x1>b.x0+eps&&a.y0<b.y1-eps&&a.y1>b.y0+eps;
 const zr=z=>({x0:num(z.x),y0:num(z.y),x1:num(z.x)+num(z.w),y1:num(z.y)+num(z.d)});
@@ -1024,6 +1035,7 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='laypdf'){clearTimeout(laySaveT);put('layouts',S.lay);return exportLayout(t)}
   if(t.id==='laysave'){clearTimeout(laySaveT);if(await put('layouts',S.lay)){const s=$('#lsaved');if(s)s.textContent='Guardado';toast('Armado guardado')}return}
   if(d.turn!==undefined){turnSel(+d.turn);return}
+  if(d.yaw!==undefined){yawSel(+d.yaw);return}
   /* stock */
   if(d.stab){S.stab=d.stab;renderStock();return}
   if(d.sday){S.sd0=S.sd1=d.sday;renderStock();return}
