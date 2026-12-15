@@ -39,6 +39,10 @@ Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - Planta con x hacia la derecha e y hacia abajo (como el plano). `h` de zona = techo (0 = sin dato, no se controla).
 - `fixed.t`: barra, columna, puerta (área de paso libre), otro.
 - `furn` (mobiliario y áreas, siempre arrastrables): `mesa_r` (w = diámetro), `mesa_c` (w = lado), `tablon`, `living`, `pista` (piso metalizado, m²), `techo` (techo espejado, m², `h` = altura de colgado). `(x,y)` = esquina superior izquierda de lo que ocupa con sillas (`fp()`). Avisos: se sale del salón, choca con fijos/armados, mesa sobre la pista, sillas que se chocan, techo espejado más alto que el techo.
+- `locked: true` en zonas, fijos, mobiliario o armados ubicados: no se arrastran, no se mueven con flechas ni se giran (candado en el plano).
+- Piezas sueltas: escenario, pantalla, cabina, torre o truss creados desde el salón son armados de un solo elemento con `fromSalon: <id del salón>` (`newPiece()`, `fitPiece()`). Se editan en el panel del salón, no aparecen en la lista de Armados ni en "Ubicar un armado", se borran al sacarlos del salón y se copian al duplicarlo.
+- "Armado nuevo acá" crea un armado completo, lo ubica y abre el diseñador con `S.backToSal` para volver al salón.
+- Vista 3D del salón: `buildSalonScene()` (la misma escena que el `.glb`) + contorno de las zonas.
 - Ubicación de un armado: `(x,y)` es la esquina frente-izquierda; `rot` 0/90/180/270 (horario). Con rot 0 el frente mira hacia abajo del plano. `plMap()` pasa coordenadas del armado al salón; al girar se compensa para que gire sobre su centro.
 - Primer salón cargado: Vallerga (Chivilcoy) desde el plano de una event planner: salón 24×12 + sector 15×6, deck Summit 4×4, carpa exterior 12×20, barra de cemento fija. Faltan techos y puertas.
 

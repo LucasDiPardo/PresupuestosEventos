@@ -384,7 +384,7 @@ function buildLayoutPage(host,L){const b=brandOf(L.brandId);host.innerHTML='';
 function exportLayout(btn){const L=S.lay,b=brandOf(L.brandId);return exportPdf(btn,{build:h=>buildLayoutPage(h,L),imgs:[b.logo?blob(b.logo):''],name:'Armado '+[L.name,L.client].filter(Boolean).join(' ')})}
 
 function renderLayouts(){const f=(S.lq||'').toLowerCase();
-  const ls=[...S.layouts].filter(L=>!f||((L.name||'')+' '+(L.client||'')).toLowerCase().includes(f)).sort((a,b)=>(b.template?1:0)-(a.template?1:0)||(b.updatedAt||0)-(a.updatedAt||0));
+  const ls=[...S.layouts].filter(L=>!L.fromSalon).filter(L=>!f||((L.name||'')+' '+(L.client||'')).toLowerCase().includes(f)).sort((a,b)=>(b.template?1:0)-(a.template?1:0)||(b.updatedAt||0)-(a.updatedAt||0));
   const when=t=>t>1e12?new Date(t).toLocaleDateString('es-AR'):'';
   app.innerHTML=`<div class="hrow"><div><h2>Armados</h2><p>Propuestas de escenario, pantallas y luces dibujadas de frente. Se guardan solas: podés armarlas en la reunión, descargarlas en PDF y pasarlas a un presupuesto cuando quieras.</p></div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="search" id="lq" placeholder="Buscar armado o cliente" value="${esc(S.lq||'')}"><button class="btn pri" id="newlay2">+ Nuevo armado</button></div></div>
@@ -407,7 +407,7 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
       <button class="btn sm" data-turn="-15" title="Girar a la izquierda">⟲ 15°</button><input type="number" step="5" data-lp="ang" value="${esc(num(e.ang))}" aria-label="Giro en grados" style="width:80px">°<button class="btn sm" data-turn="15" title="Girar a la derecha">⟳ 15°</button><button class="btn sm ghost" data-turn="0">Recto</button></div></div>
     ${e.t==='screen'?`<p class="small" style="margin:8px 0 0"><b>${fmtN(b.w)} × ${fmtN(b.h)} m</b> · ${fmtN(b.w*b.h)} m²</p>`:''}
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>`}
-  app.innerHTML=`<div class="edbar"><button class="btn" id="layback">← ${S.backTo?'Volver al presupuesto':'Armados'}</button><button class="btn sm" id="laysave">Guardar</button><span class="saved" id="lsaved">Guardado</span><span class="sp"></span>
+  app.innerHTML=`<div class="edbar"><button class="btn" id="layback">← ${S.backTo?'Volver al presupuesto':S.backToSal?'Volver al salón':'Armados'}</button><button class="btn sm" id="laysave">Guardar</button><span class="saved" id="lsaved">Guardado</span><span class="sp"></span>
     <button class="btn sm" id="laydup">Duplicar</button><button class="btn sm x" id="laydel">Eliminar</button><button class="btn sm" id="laypdf">PDF de planos</button><button class="btn sm" id="layglb" title="Para abrir en Blender">Exportar 3D (.glb)</button><button class="btn pri" id="toquote">Pasar a presupuesto</button></div>
   <div class="dz"><div><div class="tools">
      <button class="btn sm" data-add="screen">+ Pantalla</button><button class="btn sm" data-add="stage">+ Escenario</button><button class="btn sm" data-add="booth">+ Cabina DJ</button>
@@ -534,6 +534,7 @@ function salonSVG(Sa,{sel=null,edit=false,fit=null,warn=null}={}){const B=salBou
         :`<rect x="${fs(it.x0)}" y="${fs(it.y0)}" width="${fs(it.x1-it.x0)}" height="${fs(it.y1-it.y0)}" fill="${(FLAT[it.e.t]||['#333'])[0]}" stroke="${isBad?'#ef4444':c}" stroke-width="${isBad?.09:.05}"/>`)});
     const fr=plMap(pl,(num(f.L.w)||12)/2,-.55);g.push(`<text x="${fs(fr[0])}" y="${fs(fr[1]+.12)}" font-size=".34" fill="#c4b5fd" text-anchor="middle" font-weight="700">${esc(f.L.name||'Armado')} · frente</text></g>`)});
   (Sa.furn||[]).filter(f=>f.t==='techo').forEach(f=>g.push(furnSVG(f,sel==='furn:'+f.id,bad.has(f.id))));
+  if(edit){(Sa.zones||[]).filter(o=>o.locked).forEach(o=>g.push(lockGlyph(num(o.x),num(o.y)+.6)));(Sa.fixed||[]).filter(o=>o.locked).forEach(o=>g.push(lockGlyph(num(o.x),num(o.y)-.45)));(Sa.furn||[]).filter(o=>o.locked).forEach(o=>{const r=fp(o);g.push(lockGlyph(r.x0,r.y0))});(Sa.places||[]).filter(o=>o.locked).forEach(o=>{const a=plFoot(o)?.all;if(a)g.push(lockGlyph(a.x0,a.y0))})}
   g.push(`<line x1="${fs(B.x1-5)}" y1="${fs(B.y1+p*.65)}" x2="${fs(B.x1)}" y2="${fs(B.y1+p*.65)}" stroke="#a1a1aa" stroke-width=".06"/><text x="${fs(B.x1-2.5)}" y="${fs(B.y1+p*.55)}" font-size=".34" fill="#a1a1aa" text-anchor="middle">5 m</text>`);
   return `<svg viewBox="${B.x0-p} ${B.y0-p} ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Poppins, Arial, sans-serif" ${sz} ${edit?'id="svs"':''}>${g.join('')}</svg>`}
 
@@ -548,27 +549,35 @@ function salSumHTML(Sa){const f=Sa.furn||[],tabs=f.filter(isTable),seats=tabs.re
   if(!f.length)return '<h3>Mobiliario</h3><p class="muted small" style="margin:0">Sumá mesas, living, piso metalizado o techo espejado para medir cómo queda el espacio.</p>';
   return `<h3>Mobiliario</h3>${Object.entries(by).map(([k,n])=>`<div class="sumrow"><span>${esc(k)}</span><b>${n}</b></div>`).join('')}${tabs.length?`<div class="sumrow"><span>Lugares sentados</span><b>${seats}</b></div>`:''}
    ${pi.map(p=>`<div class="sumrow"><span>${esc(p.name||'Piso metalizado')} ${fmtN(num(p.w))}×${fmtN(num(p.d))}</span><b>${fmtN(fpArea(p))} m²</b></div>`).join('')}${te.map(p=>`<div class="sumrow"><span>${esc(p.name||'Techo espejado')} ${fmtN(num(p.w))}×${fmtN(num(p.d))}</span><b>${fmtN(fpArea(p))} m²</b></div>`).join('')}`}
-function drawSalon(){const ss=$('#ssum');if(ss&&S.sal)ss.innerHTML=salSumHTML(S.sal);const w=salonChecks(S.sal),cv=$('#scv');if(cv)cv.innerHTML=salonSVG(S.sal,{sel:S.salSel,edit:true,warn:w});
+function drawSalon(){const ss=$('#ssum');if(ss&&S.sal)ss.innerHTML=salSumHTML(S.sal);const w=salonChecks(S.sal),cv=$('#scv');if(cv){if(S.salView==='3d'){clearTimeout(S.s3t);S.s3t=setTimeout(drawSalon3D,80)}else cv.innerHTML=salonSVG(S.sal,{sel:S.salSel,edit:true,warn:w})}
   const wl=$('#swarn');if(wl)wl.innerHTML=w.length?`<h3 style="color:var(--bad)">${w.length} aviso${w.length>1?'s':''}</h3>${w.map(x=>`<div class="sumrow"><span>${esc(x.msg)}</span></div>`).join('')}`:`<h3 style="color:var(--ok)">Todo entra</h3><p class="muted small" style="margin:0">${(S.sal.places||[]).length?'Nada pasa el techo, se sale de las paredes ni choca con fijos, puertas o mesas.':'Agregá un armado o mesas para controlarlos.'}</p>`}
 function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
   const ni=(kind,o,f,l,step='.25')=>`<label class="f">${l}<input type="number" step="${step}" data-so="${kind}:${esc(o.id)}:${f}" value="${esc(num(o[f]))}"></label>`;
   const ti=(kind,o,f,l)=>`<label class="f">${l}<input data-so="${kind}:${esc(o.id)}:${f}" value="${esc(o[f]||'')}"></label>`;
-  let det='<p class="muted small" style="margin:0">Tocá algo del plano para editarlo. Armados, mesas, piso y techo se arrastran (o se mueven con las flechas); para mover paredes y fijos activá "Editar paredes y fijos".</p>';
-  if(k==='zone'){const z=Sa.zones.find(x=>x.id===id);if(z)det=`<h3>Zona</h3><div class="grid">${ti('zone',z,'name','Nombre')}${ni('zone',z,'h','Altura del techo (m, 0 = sin dato)','.1')}${ni('zone',z,'w','Ancho (m)')}${ni('zone',z,'d','Largo (m)')}${ni('zone',z,'x','Desde la izquierda (m)')}${ni('zone',z,'y','Desde arriba (m)')}</div><button class="btn sm x" style="margin-top:10px" data-sdel="zone:${esc(z.id)}">Eliminar zona</button>`}
-  else if(k==='fixed'){const f=Sa.fixed.find(x=>x.id===id);if(f)det=`<h3>${esc(FIXK[f.t]?.[0]||'Fijo')}</h3><div class="grid">${ti('fixed',f,'name','Nombre')}${ni('fixed',f,'h','Alto (m)','.1')}${ni('fixed',f,'w','Ancho (m)')}${ni('fixed',f,'d','Largo (m)')}${ni('fixed',f,'x','Desde la izquierda (m)')}${ni('fixed',f,'y','Desde arriba (m)')}</div><button class="btn sm x" style="margin-top:10px" data-sdel="fixed:${esc(f.id)}">Eliminar</button>`}
+  const lockB=(kind,o)=>`<button class="btn sm" data-slock="${kind}:${esc(o.id)}">${o.locked?'🔓 Desbloquear':'🔒 Bloquear'}</button>`;
+  let det='<p class="muted small" style="margin:0">Tocá algo del plano para editarlo. Lo bloqueado (candado) no se mueve. Armados, mesas, piso y techo se arrastran (o se mueven con las flechas); para mover paredes y fijos activá "Editar paredes y fijos".</p>';
+  if(k==='zone'){const z=Sa.zones.find(x=>x.id===id);if(z)det=`<h3>Zona</h3><div class="grid">${ti('zone',z,'name','Nombre')}${ni('zone',z,'h','Altura del techo (m, 0 = sin dato)','.1')}${ni('zone',z,'w','Ancho (m)')}${ni('zone',z,'d','Largo (m)')}${ni('zone',z,'x','Desde la izquierda (m)')}${ni('zone',z,'y','Desde arriba (m)')}</div><div style="display:flex;gap:6px;margin-top:10px">${lockB('zone',z)}<button class="btn sm x" data-sdel="zone:${esc(z.id)}">Eliminar zona</button></div>`}
+  else if(k==='fixed'){const f=Sa.fixed.find(x=>x.id===id);if(f)det=`<h3>${esc(FIXK[f.t]?.[0]||'Fijo')}</h3><div class="grid">${ti('fixed',f,'name','Nombre')}${ni('fixed',f,'h','Alto (m)','.1')}${ni('fixed',f,'w','Ancho (m)')}${ni('fixed',f,'d','Largo (m)')}${ni('fixed',f,'x','Desde la izquierda (m)')}${ni('fixed',f,'y','Desde arriba (m)')}</div><div style="display:flex;gap:6px;margin-top:10px">${lockB('fixed',f)}<button class="btn sm x" data-sdel="fixed:${esc(f.id)}">Eliminar</button></div>`}
   else if(k==='furn'){const f=Sa.furn.find(x=>x.id===id);if(f){const T=FURN[f.t];det=`<h3>${esc(T.n)}</h3><div class="grid">${ti('furn',f,'name','Nombre')}`+
     (f.t==='mesa_r'?ni('furn',f,'w','Diámetro de la mesa (m)','.1'):f.t==='mesa_c'?ni('furn',f,'w','Lado de la mesa (m)','.1'):ni('furn',f,'w','Ancho (m)','.25')+ni('furn',f,'d','Largo (m)','.25'))+
     (isTable(f)?ni('furn',f,'seats','Lugares','1'):'')+(f.t==='techo'?ni('furn',f,'h','Altura de colgado (m)','.1'):'')+ni('furn',f,'x','Desde la izquierda (m)')+ni('furn',f,'y','Desde arriba (m)')+`</div>
     ${isTable(f)?`<p class="muted small" style="margin:8px 0 0">Ocupa ${fmtN(fp(f).x1-fp(f).x0)} × ${fmtN(fp(f).y1-fp(f).y0)} m con las sillas.</p>`:`<p class="small" style="margin:8px 0 0"><b>${fmtN(fpArea(f))} m²</b></p>`}
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-sdup="${esc(f.id)}:r">Duplicar a la derecha</button><button class="btn sm" data-sdup="${esc(f.id)}:d">Duplicar abajo</button><button class="btn sm x" data-sdel="furn:${esc(f.id)}">Eliminar</button></div>`}}
-  else if(k==='pl'){const pl=Sa.places.find(x=>x.id===id),L=pl&&S.layouts.find(l=>l.id===pl.layoutId);if(pl)det=`<h3>${esc(L?.name||'Armado')}</h3><p class="muted small" style="margin:0 0 8px">El texto "frente" marca hacia dónde mira el público.</p><div class="grid">${ni('pl',pl,'x','Posición X (m)')}${ni('pl',pl,'y','Posición Y (m)')}</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-srot="${esc(pl.id)}:-90">⟲ 90°</button><button class="btn sm" data-srot="${esc(pl.id)}:90">⟳ 90°</button>${L?`<button class="btn sm" data-openlay="${esc(L.id)}">Editar armado</button>`:''}<button class="btn sm x" data-sdel="pl:${esc(pl.id)}">Sacar del salón</button></div>`}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${lockB('furn',f)}<button class="btn sm" data-sdup="${esc(f.id)}:r">Duplicar a la derecha</button><button class="btn sm" data-sdup="${esc(f.id)}:d">Duplicar abajo</button><button class="btn sm x" data-sdel="furn:${esc(f.id)}">Eliminar</button></div>`}}
+  else if(k==='pl'){const pl=Sa.places.find(x=>x.id===id),L=pl&&S.layouts.find(l=>l.id===pl.layoutId);
+    if(pl&&isPiece(L)){const e=L.els[0],pe=(f,l,step='.25',min='0')=>`<label class="f">${l}<input type="number" step="${step}" min="${min}" data-pe="${esc(L.id)}:${f}" value="${esc(num(e[f]))}"></label>`;
+      det=`<h3>${esc(TNAME[e.t])}</h3><div class="grid"><label class="f" style="grid-column:1/-1">Nombre<input data-pn="${esc(L.id)}" value="${esc(L.name||'')}"></label>`+
+        (e.t==='screen'?pe('w','Ancho (m)','.5','.5')+pe('h','Alto (m)','.5','.5')+pe('y','Altura desde el piso (m)','.05'):e.t==='truss'?pe('w','Largo (m)')+pe('y','Altura (m)','.05'):pe('w','Ancho (m)')+pe('d','Fondo (m)')+pe('h','Alto (m)','.05'))+
+        ni('pl',pl,'x','Posición X (m)')+ni('pl',pl,'y','Posición Y (m)')+`</div><p class="small" style="margin:8px 0 0">${e.t==='screen'?`<b>${fmtN(num(e.w)*num(e.h))} m²</b>`:e.t==='stage'?`<b>${fmtN(num(e.w)*num(e.d))} m²</b>`:''}</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-srot="${esc(pl.id)}:-90">⟲ 90°</button><button class="btn sm" data-srot="${esc(pl.id)}:90">⟳ 90°</button>${lockB('pl',pl)}<button class="btn sm" data-openlay="${esc(L.id)}">Abrir en el diseñador</button><button class="btn sm x" data-sdel="pl:${esc(pl.id)}">Eliminar pieza</button></div>`}
+    else if(pl)det=`<h3>${esc(L?.name||'Armado')}</h3><p class="muted small" style="margin:0 0 8px">El texto "frente" marca hacia dónde mira el público.</p><div class="grid">${ni('pl',pl,'x','Posición X (m)')}${ni('pl',pl,'y','Posición Y (m)')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-srot="${esc(pl.id)}:-90">⟲ 90°</button><button class="btn sm" data-srot="${esc(pl.id)}:90">⟳ 90°</button>${lockB('pl',pl)}${L?`<button class="btn sm" data-openlay="${esc(L.id)}">Editar armado</button>`:''}<button class="btn sm x" data-sdel="pl:${esc(pl.id)}">Sacar del salón</button></div>`}
   app.innerHTML=`<div class="edbar"><button class="btn" id="salback">← Salones</button><span class="saved" id="ssaved">Guardado</span><span class="sp"></span>
     <button class="btn sm" id="saldup">Duplicar</button><button class="btn sm x" id="saldel">Eliminar</button><button class="btn sm" id="salpdf">PDF del salón</button><button class="btn pri" id="salglb">Exportar 3D (.glb)</button></div>
-  <div class="dz"><div><div class="tools"><select id="addpl" style="width:auto;min-width:220px"><option value="">+ Ubicar un armado…</option>${[...S.layouts].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(L=>`<option value="${esc(L.id)}">${esc(L.name||'Armado')}${L.client?' · '+esc(L.client):''}</option>`).join('')}</select>
+  <div class="dz"><div><div class="tools"><select id="addpl" style="width:auto;min-width:220px"><option value="">+ Ubicar un armado…</option>${[...S.layouts].filter(L=>!L.fromSalon).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(L=>`<option value="${esc(L.id)}">${esc(L.name||'Armado')}${L.client?' · '+esc(L.client):''}</option>`).join('')}</select><button class="btn sm" id="salnewlay">+ Armado nuevo acá</button>
       <label class="ck" style="margin-left:6px"><input type="checkbox" id="walls" ${S.salWalls?'checked':''}> Editar paredes y fijos</label>
-      </div><div class="tools"><button class="btn sm" data-sfurn="mesa_r">+ Mesa redonda</button><button class="btn sm" data-sfurn="mesa_c">+ Mesa cuadrada</button><button class="btn sm" data-sfurn="tablon">+ Tablón</button><button class="btn sm" data-sfurn="living">+ Living</button><button class="btn sm" data-sfurn="pista">+ Piso metalizado</button><button class="btn sm" data-sfurn="techo">+ Techo espejado</button>
+      </div><div class="tools"><button class="btn sm" data-piece="stage">+ Escenario</button><button class="btn sm" data-piece="screen">+ Pantalla</button><button class="btn sm" data-piece="booth">+ Cabina DJ</button><button class="btn sm" data-piece="tower">+ Torre Layher</button><button class="btn sm" data-piece="truss">+ Truss</button></div><div class="tools"><button class="btn sm" data-sfurn="mesa_r">+ Mesa redonda</button><button class="btn sm" data-sfurn="mesa_c">+ Mesa cuadrada</button><button class="btn sm" data-sfurn="tablon">+ Tablón</button><button class="btn sm" data-sfurn="living">+ Living</button><button class="btn sm" data-sfurn="pista">+ Piso metalizado</button><button class="btn sm" data-sfurn="techo">+ Techo espejado</button>
       ${S.salWalls?'<button class="btn sm" data-sadd="zone">+ Zona</button><button class="btn sm" data-sadd="barra">+ Barra</button><button class="btn sm" data-sadd="columna">+ Columna</button><button class="btn sm" data-sadd="puerta">+ Puerta</button><button class="btn sm" data-sadd="otro">+ Otro fijo</button>':''}</div>
+    <div class="vtabs">${[['plan','Planta'],['3d','3D']].map(([k,l])=>`<button class="${(S.salView||'plan')===k?'on':''}" data-sview="${k}">${l}</button>`).join('')}${S.salView==='3d'?'<span class="muted small">Arrastrá para girar · rueda o pellizco para acercar · para mover cosas volvé a Planta</span>':''}</div>
     <div class="cv" id="scv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del salón<input data-sk="name" value="${esc(Sa.name||'')}"></label><label class="f">Marca del PDF<select data-sk="brandId">${S.brands.map(b=>`<option value="${esc(b.id)}" ${b.id===Sa.brandId?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><label class="f">Notas<input data-sk="notes" value="${esc(Sa.notes||'')}"></label></div></div></div>
    <div class="side"><div class="card sec">${det}</div><div class="card sec" id="swarn"></div><div class="card sec" id="ssum"></div></div></div>`;
@@ -576,8 +585,7 @@ function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
 function salonPage(host,Sa){const b=brandOf(Sa.brandId);host.innerHTML='';const w=document.createElement('div');w.innerHTML=pageShell({title:Sa.name||''},b,false,'Planta del salón');const pg=w.firstElementChild;pg.classList.add('land');host.appendChild(pg);
   const names=(Sa.places||[]).map(pl=>S.layouts.find(l=>l.id===pl.layoutId)?.name).filter(Boolean);
   $('.d-body',pg).innerHTML=`<p class="d-galt">${esc(Sa.name||'Salón')}</p><p class="d-gals">Planta a escala · medidas en metros${names.length?' · '+esc(names.join(', ')):''}${Sa.notes?' · '+esc(Sa.notes):''}</p><div class="d-lay">${salonSVG(Sa,{fit:[1003,470]})}</div>`;return[pg]}
-async function exportSalonGlb(btn){const Sa=S.sal,label=btn.textContent;btn.disabled=true;btn.textContent='Generando…';
-  try{await loadThree();const T=THREE,sc=new T.Scene();sc.name=Sa.name||'Salón';const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.8,...o});
+function buildSalonScene(Sa){const T=THREE,sc=new T.Scene();sc.name=Sa.name||'Salón';const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.8,...o});
     (Sa.zones||[]).forEach(z=>{const r=zr(z),m=new T.Mesh(new T.PlaneGeometry(num(z.w),num(z.d)),mat('#3a3a40'));m.rotation.x=-Math.PI/2;m.position.set((r.x0+r.x1)/2,0,(r.y0+r.y1)/2);m.name='Piso '+(z.name||'')+` ${fmtN(num(z.w))}x${fmtN(num(z.d))}`+(num(z.h)>0?` techo ${fmtN(num(z.h))}`:'');sc.add(m)});
     (Sa.fixed||[]).forEach(f=>{const r=zr(f),h=num(f.h)||(f.t==='puerta'?.02:1.1),m=new T.Mesh(new T.BoxGeometry(num(f.w),h,num(f.d)),mat(f.t==='puerta'?'#b91c1c':'#78716c',f.t==='puerta'?{transparent:true,opacity:.4}:{}));m.position.set((r.x0+r.x1)/2,h/2,(r.y0+r.y1)/2);m.name=(f.name||FIXK[f.t]?.[0]||'Fijo');sc.add(m)});
     (Sa.furn||[]).forEach(f=>{const r=fp(f),cx=(r.x0+r.x1)/2,cy=(r.y0+r.y1)/2,w=num(f.w)||FURN[f.t].w,d=num(f.d)||FURN[f.t].d,n=Math.round(num(f.seats)),g=new T.Group();g.name=(f.name||FURN[f.t].n);g.position.set(cx,0,cy);
@@ -591,18 +599,44 @@ async function exportSalonGlb(btn){const Sa=S.sal,label=btn.textContent;btn.disa
       sc.add(g)});
     (Sa.places||[]).forEach(pl=>{const L=S.layouts.find(l=>l.id===pl.layoutId);if(!L)return;const piv=new T.Group();piv.name=L.name||'Armado';piv.position.set(num(pl.x),0,num(pl.y));piv.rotation.y=-num(pl.rot)*Math.PI/180;
       const g=buildScene(L);g.children.filter(c=>/^Piso/.test(c.name)).forEach(c=>g.remove(c));const gr=new T.Group();g.children.slice().forEach(c=>gr.add(c));gr.position.set((num(L.w)||12)/2,0,-(num(L.dep)||6)/2);piv.add(gr);sc.add(piv)});
+    return sc}
+async function exportSalonGlb(btn){const Sa=S.sal,label=btn.textContent;btn.disabled=true;btn.textContent='Generando…';
+  try{await loadThree();const T=THREE,sc=buildSalonScene(Sa);
     await new Promise((ok,ko)=>{try{new T.GLTFExporter().parse(sc,res=>{saveFile(new Blob([res],{type:'model/gltf-binary'}),(cleanName('Salon '+(Sa.name||''))||'Salon')+'.glb');ok()},{binary:true})}catch(e){ko(e)}});toast('Archivo 3D listo')}
   catch(e){toast('No se pudo generar el 3D: '+(e.message||e))}finally{btn.disabled=false;btn.textContent=label}}
+let V3S=null;
+async function drawSalon3D(){const cv=$('#scv');if(!cv)return;
+  if(!window.THREE){cv.innerHTML='<div class="status">Cargando el visor 3D…</div>';try{await loadThree()}catch(e){cv.innerHTML='<div class="status">No se pudo cargar el visor 3D. Revisá la conexión.</div>';return}if(S.salView!=='3d'||!$('#scv'))return}
+  const T=THREE,Sa=S.sal,B=salBounds(Sa),cx=(B.x0+B.x1)/2,cz=(B.y0+B.y1)/2,sz=Math.max(B.x1-B.x0,B.y1-B.y0,8),w=cv.clientWidth||900,h=Math.round(Math.min(w*.6,innerHeight*.7));
+  if(!V3S){const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));const cam=new T.PerspectiveCamera(45,w/h,.1,2000);
+    const ctl=new T.OrbitControls(cam,r.domElement);ctl.maxPolarAngle=Math.PI*.495;V3S={r,cam,ctl,sc:null,id:null};ctl.addEventListener('change',()=>V3S&&V3S.sc&&V3S.r.render(V3S.sc,V3S.cam))}
+  if(V3S.id!==Sa.id){V3S.id=Sa.id;V3S.cam.position.set(cx+sz*.15,sz*.55,cz+sz*.8);V3S.ctl.target.set(cx,0,cz);V3S.ctl.update()}
+  const sc=buildSalonScene(Sa);sc.background=new T.Color('#0b0c10');sc.add(new T.HemisphereLight('#ffffff','#30303a',.9));const dl=new T.DirectionalLight('#ffffff',.7);dl.position.set(cx+10,25,cz+15);sc.add(dl);
+  (Sa.zones||[]).forEach(z=>{const r=zr(z),hh=num(z.h)||3,g=new T.BoxGeometry(r.x1-r.x0,hh,r.y1-r.y0),ln=new T.LineSegments(new T.EdgesGeometry(g),new T.LineBasicMaterial({color:'#6b7280',transparent:true,opacity:.45}));ln.position.set((r.x0+r.x1)/2,hh/2,(r.y0+r.y1)/2);sc.add(ln)});
+  if(V3S.sc)V3S.sc.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose&&o.material.dispose()});V3S.sc=sc;
+  V3S.r.setSize(w,h);V3S.cam.aspect=w/h;V3S.cam.updateProjectionMatrix();if(V3S.r.domElement.parentNode!==cv){cv.innerHTML='';cv.appendChild(V3S.r.domElement)}V3S.r.render(sc,V3S.cam)}
+
+/* piezas sueltas: armados de un solo elemento creados desde el salón (L.fromSalon) */
+const PIECES={stage:{w:3,h:.6,d:2.4},screen:{w:3,h:2,d:.15,y:1},booth:{w:1.5,h:1.1,d:.7},tower:{w:2.5,h:4,d:2},truss:{w:6,h:.3,d:.3,y:4}};
+const isPiece=L=>!!(L&&L.fromSalon&&(L.els||[]).length===1);
+function fitPiece(L){const e=L.els[0],b=box(e);e.x=0;e.z=0;L.w=b.w;L.dep=b.d;L.h=Math.max(3,num(e.y)+b.h+.5)}
+async function newPiece(t){const Sa=S.sal,D=PIECES[t],e={id:uid(),t,x:0,z:0,y:D.y||0,w:D.w,h:D.h,d:D.d,ang:0};
+  const L={id:uid(),name:TNAME[t],client:'',brandId:Sa.brandId||'',notes:'',template:false,fromSalon:Sa.id,els:[e],createdAt:Date.now(),updatedAt:Date.now()};fitPiece(L);
+  await put('layouts',L);S.layouts=[...S.layouts.filter(x=>x.id!==L.id),L];
+  const z=Sa.zones[0]||{x:0,y:0,w:10,d:10},pid=uid();Sa.places.push({id:pid,layoutId:L.id,x:+(num(z.x)+num(z.w)/2-L.w/2).toFixed(2),y:+(num(z.y)+num(z.d)/2+L.dep/2).toFixed(2),rot:0});
+  S.salSel='pl:'+pid;salTouch(true)}
+function pieceTouch(L){L.updatedAt=Date.now();fitPiece(L);clearTimeout(S.pieceT);S.pieceT=setTimeout(()=>put('layouts',L),600);drawSalon()}
+function lockGlyph(x,y){const f=v=>(+v).toFixed(3);return `<g pointer-events="none"><rect x="${f(x+.08)}" y="${f(y+.2)}" width=".3" height=".24" rx=".04" fill="#f59e0b"/><path d="M${f(x+.13)} ${f(y+.2)} v-.07 a.1 .1 0 0 1 .2 0 v.07" fill="none" stroke="#f59e0b" stroke-width=".05"/></g>`}
 let sdrag=null;
 app.addEventListener('pointerdown',e=>{const svg=$('#svs');if(!svg||!S.sal)return;const g=e.target.closest('#svs [data-sid]');
   if(!g){if(e.target.closest('#svs')&&S.salSel){S.salSel=null;renderSalon()}return}
   const[k,id]=g.dataset.sid.split(':');const o=k==='zone'?S.sal.zones.find(x=>x.id===id):k==='fixed'?S.sal.fixed.find(x=>x.id===id):k==='furn'?S.sal.furn.find(x=>x.id===id):S.sal.places.find(x=>x.id===id);if(!o)return;
   if(S.salSel!==g.dataset.sid){S.salSel=g.dataset.sid;renderSalon()}
-  if(k!=='pl'&&k!=='furn'&&!S.salWalls)return;e.preventDefault();const s2=$('#svs'),pt=svgPt(s2,e);sdrag={o,sx:pt.x,sy:pt.y,ox:num(o.x),oy:num(o.y),svg:s2,moved:false};try{s2.setPointerCapture?.(e.pointerId)}catch(_){}});
+  if(o.locked)return;if(k!=='pl'&&k!=='furn'&&!S.salWalls)return;e.preventDefault();const s2=$('#svs'),pt=svgPt(s2,e);sdrag={o,sx:pt.x,sy:pt.y,ox:num(o.x),oy:num(o.y),svg:s2,moved:false};try{s2.setPointerCapture?.(e.pointerId)}catch(_){}});
 app.addEventListener('pointermove',e=>{if(!sdrag)return;const pt=svgPt(sdrag.svg,e),nx=snap(sdrag.ox+pt.x-sdrag.sx,.25),ny=snap(sdrag.oy+pt.y-sdrag.sy,.25);
   if(nx!==num(sdrag.o.x)||ny!==num(sdrag.o.y)){sdrag.o.x=+nx.toFixed(2);sdrag.o.y=+ny.toFixed(2);sdrag.moved=true;drawSalon();sdrag.svg=$('#svs')}});
 addEventListener('keydown',e=>{if(!S.sal||!S.salSel||view()!=='salones'||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;
-  const[k,id]=S.salSel.split(':');if((k==='zone'||k==='fixed')&&!S.salWalls)return;const key={zone:'zones',fixed:'fixed',pl:'places',furn:'furn'}[k],o=S.sal[key]?.find(x=>x.id===id);if(!o)return;
+  const[k,id]=S.salSel.split(':');if((k==='zone'||k==='fixed')&&!S.salWalls)return;const key={zone:'zones',fixed:'fixed',pl:'places',furn:'furn'}[k],o=S.sal[key]?.find(x=>x.id===id);if(!o||o.locked)return;
   const d={ArrowLeft:[-.25,0],ArrowRight:[.25,0],ArrowUp:[0,-.25],ArrowDown:[0,.25]}[e.key];
   if(d){e.preventDefault();o.x=+(num(o.x)+d[0]).toFixed(2);o.y=+(num(o.y)+d[1]).toFixed(2);salTouch(false)}
   else if((e.key==='Delete'||e.key==='Backspace')&&(k==='furn'||k==='pl')){e.preventDefault();S.sal[key]=S.sal[key].filter(x=>x.id!==id);S.salSel=null;salTouch(true)}});
@@ -824,12 +858,13 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='resetcond'){S.cur.conditions=brandOf(S.cur.brandId).conditions||'';touch(true);return}
   /* armados */
   if(t.id==='newlay2'){S.lay=newLayout();S.backTo=null;await put('layouts',S.lay);render();return}
-  if(d.openlay){openLayout(d.openlay);S.backTo=null;if(view()!=='armados')location.hash='#armados';render();scrollTo(0,0);return}
+  if(d.openlay){if(S.sal&&view()==='salones'){clearTimeout(S.salT);await put('salones',S.sal);S.backToSal=S.sal.id;S.sal=null}else S.backToSal=null;openLayout(d.openlay);S.backTo=null;if(view()!=='armados')location.hash='#armados';render();scrollTo(0,0);return}
   /* salones */
   if(t.id==='newsal'){S.sal=newSalon();S.salSel=null;await put('salones',S.sal);render();return}
   if(d.opensal){openSalon(d.opensal);render();scrollTo(0,0);return}
   if(t.id==='salback'){clearTimeout(S.salT);await put('salones',S.sal);S.sal=null;render();return}
-  if(t.id==='saldup'){clearTimeout(S.salT);await put('salones',S.sal);const n=clone(S.sal);n.id=uid();n.name+=' (copia)';n.createdAt=n.updatedAt=Date.now();S.sal=n;await put('salones',n);render();toast('Copia creada');return}
+  if(t.id==='saldup'){clearTimeout(S.salT);await put('salones',S.sal);const n=clone(S.sal);n.id=uid();n.name+=' (copia)';n.createdAt=n.updatedAt=Date.now();
+    for(const pl of n.places){const L=S.layouts.find(l=>l.id===pl.layoutId);if(L&&L.fromSalon===S.sal.id){const c=clone(L);c.id=uid();c.fromSalon=n.id;await put('layouts',c);S.layouts.push(c);pl.layoutId=c.id}}S.sal=n;await put('salones',n);render();toast('Copia creada');return}
   if(t.id==='saldel'){if(await confirmar('Eliminar salón',`Se borra “${S.sal.name}”. Los armados no se borran.`)){clearTimeout(S.salT);await del('salones',S.sal.id);S.sal=null;render()}return}
   if(t.id==='salpdf'){const Sa=S.sal,b=brandOf(Sa.brandId);return exportPdf(t,{build:h=>salonPage(h,Sa),imgs:[b.logo?blob(b.logo):''],name:'Salon '+(Sa.name||'')})}
   if(t.id==='salglb')return exportSalonGlb(t);
@@ -840,10 +875,18 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(d.sfurn){const T=FURN[d.sfurn],z=S.sal.zones[0]||{x:0,y:0,w:10,d:10},id=uid();const f={id,t:d.sfurn,name:T.n,x:+(num(z.x)+num(z.w)/2-T.w/2).toFixed(2),y:+(num(z.y)+num(z.d)/2-T.d/2).toFixed(2),w:T.w,d:T.d,h:T.h||0,seats:T.seats||0};
     S.sal.furn.push(f);S.salSel='furn:'+id;salTouch(true);return}
   if(d.sdup){const[id,dir]=d.sdup.split(':');const f=S.sal.furn.find(x=>x.id===id);if(f){const r=fp(f),n=clone(f);n.id=uid();if(dir==='r')n.x=+(num(f.x)+(r.x1-r.x0)+.3).toFixed(2);else n.y=+(num(f.y)+(r.y1-r.y0)+.3).toFixed(2);S.sal.furn.push(n);S.salSel='furn:'+n.id;salTouch(true)}return}
-  if(d.sdel){const[k,id]=d.sdel.split(':');const key={zone:'zones',fixed:'fixed',pl:'places',furn:'furn'}[k];S.sal[key]=S.sal[key].filter(x=>x.id!==id);S.salSel=null;salTouch(true);return}
-  if(d.srot){const[id,dl]=d.srot.split(':');const pl=S.sal.places.find(x=>x.id===id),f=pl&&plFoot(pl);if(pl&&f){const c0=[(f.all.x0+f.all.x1)/2,(f.all.y0+f.all.y1)/2];pl.rot=((num(pl.rot)+ +dl)%360+360)%360;const a=plFoot(pl).all;pl.x=+(num(pl.x)+c0[0]-(a.x0+a.x1)/2).toFixed(2);pl.y=+(num(pl.y)+c0[1]-(a.y0+a.y1)/2).toFixed(2);salTouch(true)}return}
-  if(t.id==='layback'){clearTimeout(laySaveT);await put('layouts',S.lay);S.lay=null;const b=S.backTo;S.backTo=null;
-    if(b){S.quotes=S.quotes.map(q=>q);openQuote(b);location.hash='#presupuestos'}render();return}
+  if(d.sdel){const[k,id]=d.sdel.split(':');const key={zone:'zones',fixed:'fixed',pl:'places',furn:'furn'}[k];
+    if(k==='pl'){const pl=S.sal.places.find(x=>x.id===id),L=pl&&S.layouts.find(l=>l.id===pl.layoutId);if(L&&L.fromSalon===S.sal.id){del('layouts',L.id);S.layouts=S.layouts.filter(x=>x.id!==L.id)}}
+    S.sal[key]=S.sal[key].filter(x=>x.id!==id);S.salSel=null;salTouch(true);return}
+  if(d.slock){const[k,id]=d.slock.split(':');const key={zone:'zones',fixed:'fixed',pl:'places',furn:'furn'}[k],o=S.sal[key].find(x=>x.id===id);if(o){o.locked=!o.locked;salTouch(true)}return}
+  if(d.sview){S.salView=d.sview==='3d'?'3d':null;renderSalon();return}
+  if(d.piece){await newPiece(d.piece);return}
+  if(t.id==='salnewlay'){const Sa=S.sal,L=newLayout();L.name='Armado · '+(Sa.name||'salón');L.brandId=Sa.brandId||L.brandId;await put('layouts',L);S.layouts=[...S.layouts,L];
+    const z=Sa.zones[0]||{x:0,y:0,w:10,d:10};Sa.places.push({id:uid(),layoutId:L.id,x:+(num(z.x)+num(z.w)/2-L.w/2).toFixed(2),y:+(num(z.y)+num(z.d)/2+L.dep/2).toFixed(2),rot:0});
+    clearTimeout(S.salT);await put('salones',Sa);S.backToSal=Sa.id;S.sal=null;openLayout(L.id);location.hash='#armados';render();scrollTo(0,0);return}
+  if(d.srot){const[id,dl]=d.srot.split(':');const pl=S.sal.places.find(x=>x.id===id),f=pl&&plFoot(pl);if(pl&&pl.locked){toast('Está bloqueado: desbloquealo para girarlo');return}if(pl&&f){const c0=[(f.all.x0+f.all.x1)/2,(f.all.y0+f.all.y1)/2];pl.rot=((num(pl.rot)+ +dl)%360+360)%360;const a=plFoot(pl).all;pl.x=+(num(pl.x)+c0[0]-(a.x0+a.x1)/2).toFixed(2);pl.y=+(num(pl.y)+c0[1]-(a.y0+a.y1)/2).toFixed(2);salTouch(true)}return}
+  if(t.id==='layback'){clearTimeout(laySaveT);await put('layouts',S.lay);const L0=S.lay;S.layouts=[...S.layouts.filter(x=>x.id!==L0.id),L0];S.lay=null;const b=S.backTo,bs=S.backToSal;S.backTo=null;S.backToSal=null;
+    if(b){openQuote(b);location.hash='#presupuestos'}else if(bs){openSalon(bs);location.hash='#salones'}render();return}
   if(d.add){addEl(d.add);return}
   if(t.id==='dupel'){const el=S.lay.els.find(x=>x.id===S.laySel);if(el){const n=clone(el);n.id=uid();n.x=num(n.x)+box(el).w+.25;S.lay.els.push(n);S.laySel=n.id;layTouch(true)}return}
   if(t.id==='delel'){S.lay.els=S.lay.els.filter(x=>x.id!==S.laySel);S.laySel=null;layTouch(true);return}
@@ -883,11 +926,14 @@ app.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;el[d.lp]=d.lp==='label'?t.value:num(t.value);layTouch(false);return}
   if(d.so&&S.sal){const[k,id,f]=d.so.split(':');const o=(k==='zone'?S.sal.zones:k==='fixed'?S.sal.fixed:k==='furn'?S.sal.furn:S.sal.places).find(x=>x.id===id);if(!o)return;o[f]=f==='name'?t.value:num(t.value);salTouch(false);return}
   if(d.sk&&S.sal&&t.tagName!=='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
+  if(d.pe&&S.sal){const[lid,f]=d.pe.split(':'),L=S.layouts.find(l=>l.id===lid);if(!L)return;const e=L.els[0],v=num(t.value);if(e.t==='screen'&&(f==='w'||f==='h')&&v<.5)return;e[f]=v;pieceTouch(L);return}
+  if(d.pn&&S.sal){const L=S.layouts.find(l=>l.id===d.pn);if(L){L.name=t.value;pieceTouch(L)}return}
   if(d.lk&&S.lay&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.lay[d.lk]=d.lk==='w'||d.lk==='h'||d.lk==='dep'?Math.max(2,num(t.value)):t.value;layTouch(false);return}});
 app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   if(t.id==='addpl'&&t.value&&S.sal){const L=S.layouts.find(l=>l.id===t.value);const z=S.sal.zones[0]||{x:0,y:0,w:20,d:12};const id=uid();
     S.sal.places.push({id,layoutId:L.id,x:+(num(z.x)+num(z.w)/2-(num(L.w)||12)/2).toFixed(2),y:+(num(z.y)+num(z.d)/2+(num(L.dep)||6)/2).toFixed(2),rot:0});S.salSel='pl:'+id;salTouch(true);return}
   if(t.id==='walls'){S.salWalls=t.checked;renderSalon();return}
+  if(d.pe&&S.sal){const[lid,f]=d.pe.split(':'),L=S.layouts.find(l=>l.id===lid);if(L&&L.els[0].t==='screen'&&(f==='w'||f==='h')){L.els[0][f]=half(t.value);t.value=L.els[0][f];pieceTouch(L)}return}
   if(d.sk&&S.sal&&t.tagName==='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
   if(t.closest&&t.closest('#avail')){if(d.p&&S.cur&&t.tagName==='SELECT'){setP(S.cur,d.p,t.value);touch(false)}setTimeout(()=>updAvail(true),250);return}
   if(d.stk){const[id,o]=d.stk.split(':');const it=S.items.find(i=>i.id===id);if(it){it.stock={...(it.stock||{}),[o]:num(t.value)};const b=$(`[data-stot="${id}"]`);if(b)b.textContent=fmtN(stockOf(it));await put('items',it)}return}
