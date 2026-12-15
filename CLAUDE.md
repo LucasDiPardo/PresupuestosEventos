@@ -10,12 +10,12 @@ Web interna de **Lucas Di Pardo** (DJ, Chivilcoy) y **Barisone Barbalace** (téc
 | Sección | Qué hace |
 |---|---|
 | Presupuestos | Packs con líneas del catálogo (cantidad × precio, m² = ancho × alto), ajuste por descuento % o precio final, adicionales que no suman, fotos y armados adjuntos, vista previa A4 en vivo y PDF. |
-| Armados | Diseñador de montajes a escala en metros: pantallas LED (de a 0,5 m), escenarios, cabina DJ, Beam, cabezal strobo, strobo, spot, torres Layher, truss, persona de escala. Vistas frente / planta / costado / 3D, giro, PDF de planos sin precios, exportación `.glb` para Blender, "Pasar a presupuesto". |
+| Armados | Diseñador de montajes a escala en metros: pantallas LED (de a 0,5 m), escenarios, cabina DJ, Beam, cabezal strobo, strobo, spot, torres Layher, truss, persona de escala, mesas (redonda, cuadrada, principal) y formas (caja, cilindro, esfera, cono, panel) para escenografía y techos. Vistas frente / planta / costado / 3D, girar visto de arriba e inclinar de frente, repetir en grilla, selección múltiple, PDF de planos sin precios, exportación `.glb` para Blender, Compartir 3D, grabar recorrido, "Pasar a presupuesto". |
 | Precios | Catálogo: categoría, unidad (unidad, m², metro, hora, evento, km), moneda USD/ARS, precio, costo interno, foto. Cotización del dólar en `settings/main.rate`. |
 | Stock | Cantidades propias por dueño en cada ítem del catálogo (`item.stock = {ownerId: cantidad}`, dueños en `settings/main.owners`), disponibilidad por rango de fechas y subalquileres/compras (`subs`). Solo informa, nunca bloquea. |
 | Fotos | Banco de fotos "Armados" / "Equipos". |
 | Marcas | Logo, colores, firma, Instagram y condiciones por marca (Lucas Di Pardo violeta; Barisone Barbalace blanco/gris con logo blanco). |
-| Salones | Plantas a escala (zonas rectangulares que pueden formar L, fijos: barra, columnas, puertas; mesas, living, piso metalizado y techo espejado). Se ubican armados (girables de a 90°) y la web avisa si algo se sale de las paredes, pasa el techo o choca con un fijo. PDF de planta y `.glb` del salón con los armados. |
+| Salones | Plantas a escala (zonas rectangulares que pueden formar L, fijos: barra, columnas, puertas; mesas, living, piso metalizado y techo espejado). Se ubican armados (girables de a 90°) o piezas sueltas armadas ahí mismo, y la web avisa si algo se sale de las paredes, pasa el techo o choca con un fijo. Bloqueo con candado, selección múltiple, vista 3D, PDF de planta, `.glb`, Compartir 3D y recorrido. |
 | Usuarios | Emails habilitados (`members`). |
 
 ## Datos (Supabase, proyecto "Presupuestos", ref `pirbfzakwgmfdywrsppt`, sa-east-1)
@@ -76,6 +76,12 @@ html2canvas 1.4.1 + jsPDF 2.5.1 (cdnjs). Hojas `.a4` de 794×1123 px (apaisadas 
 - Commits en español; firmados con el co-autor de Claude cuando los hace Claude.
 - Probar cambios con una copia local que reemplaza `window.supabase` por un mock en memoria (Supabase no es accesible desde el sandbox de Claude).
 
+## Historial (diciembre 2026)
+Catálogo, presupuestos y marcas → migración de artifact a GitHub Pages + Supabase (Matías no veía las fotos) → armados en metros con giro y cabezal strobo → vistas, PDF de planos, `.glb` (Matías lo usa en Blender) → salones a escala (Vallerga) → mobiliario, piso metalizado y techo espejado → stock por dueño y subalquileres → formulario aparte para "+ Ítem" en Precios → salón: bloquear, 3D, piezas sueltas y "Armado nuevo acá" → formas y repetir en grilla → Compartir 3D (link con realidad aumentada) y recorrido en video → mesas en armados → girar visto de arriba (`yaw`) → selección múltiple en armados y salones.
+
 ## Pendiente / ideas
-- Cargar alturas de techo y puertas de Vallerga. Avisar choques entre dos armados ubicados en el mismo salón.
+- Cargar alturas de techo y puertas de Vallerga (los techos siguen en 0, sin control). Avisar choques entre dos armados ubicados en el mismo salón.
+- Agregar el email de Matías Barisone en Usuarios (por ahora están lucasdipardo1994@gmail.com y barisonebarbalace@gmail.com).
 - Recuperar contraseña: en Supabase → Authentication → URL Configuration, la Site URL tiene que ser la de GitHub Pages.
+- Paso 4 de exportación 3D (Lucas lo ve más adelante): escanear el salón real con Polycam y usarlo de fondo/base.
+- Ideas ofrecidas, no pedidas: conectar formas a un ítem de Precios (ej. "techo de esferas"), adicionales que reserven stock, asignar dueño del equipo por evento, girar mobiliario del salón (hoy solo giran los armados).
