@@ -30,7 +30,8 @@ Web interna de **Lucas Di Pardo** (DJ, Chivilcoy) y **Barisone Barbalace** (téc
 `{id, name, client, brandId, notes, template, w, h, dep, els:[...]}` — `w` ancho, `h` alto, `dep` profundidad del espacio (m).
 Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - `x` desde la izquierda, `y` altura desde el piso, `z` desde el frente hacia atrás (0 = frente/boca), `w/h/d` ancho/alto/fondo, `ang` giro en el plano frontal (grados, horario).
-- Tipos `t`: `screen` (w,h múltiplos de 0,5; `label`), `stage`, `booth`, `light` (`kind`: beam, mstrobe, strobe, spot, wash, par), `tower`, `truss`, `person`, `shape`.
+- Tipos `t`: `screen` (w,h múltiplos de 0,5; `label`), `stage`, `booth`, `light` (`kind`: beam, mstrobe, strobe, spot, wash, par), `tower`, `truss`, `person`, `shape`, `table`.
+- `table` (mesas dentro de un armado, por ejemplo arriba de un escenario): `kind` round | square | tablon, `w` (diámetro/lado/largo), `d`, `h` (0,75), `seats`, `chairs` back | both (tablón: sillas de un lado mirando al público o de los dos), `color` (mantel), `label`. Sillas con `chairSpots()` (coordenadas locales, +z hacia el público). Al agregarla se apoya sobre el escenario más alto si hay uno. No pasa al presupuesto ni al stock.
 - `shape` (escenografía y techos): `shape` box | cylinder | sphere | cone | panel, `axis` y | x | z (cilindro parado o acostado), `color`, `finish` mate | espejado | trans, `label`. Diámetro y largo se guardan en w/h/d (`shapeDims()`, `shapeSet()`, `shapeNorm()`). No pasan al presupuesto ni al stock.
 - "Repetir en grilla" copia el elemento seleccionado n veces a lo ancho y hacia atrás con una separación.
 - Pantallas viejas con `cols/rows/rot` se convierten a metros con `normEl()`.
