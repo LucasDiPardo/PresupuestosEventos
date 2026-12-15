@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Propuesta 3D</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700&display=swap" rel="stylesheet">
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#0b0c10;color:#e7e5ee;font-family:Poppins,system-ui,sans-serif;overflow:hidden}
+  model-viewer{width:100%;height:100%;--poster-color:transparent;background:radial-gradient(ellipse at 50% 30%,#1b1d26,#0b0c10 70%)}
+  header{position:fixed;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 18px 26px;background:linear-gradient(#0b0c10 40%,transparent);z-index:2;pointer-events:none}
+  h1{margin:0;font-size:clamp(17px,4.5vw,22px);font-weight:700;line-height:1.2}
+  p{margin:3px 0 0;font-size:13px;color:#a1a1b5}
+  .hint{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));text-align:center;font-size:12.5px;color:#8b8aa0;pointer-events:none}
+  .ar{position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);border:0;border-radius:30px;padding:14px 22px;font:600 15px Poppins,system-ui,sans-serif;background:#f2f2f2;color:#0b0c10;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer;white-space:nowrap}
+  .err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#a1a1b5}
+  .bar{position:absolute;left:0;right:0;top:0;height:3px;background:#8b5cf6;transform-origin:left;transition:transform .2s}
+</style>
+</head>
+<body>
+<header><h1 id="t">Propuesta 3D</h1><p id="s"></p></header>
+<model-viewer id="mv" camera-controls touch-action="pan-y" ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="0.8" exposure="1.05" environment-image="neutral" interaction-prompt="auto" camera-orbit="20deg 72deg auto" alt="Modelo 3D de la propuesta">
+  <div class="bar" slot="progress-bar" id="bar"></div>
+  <button slot="ar-button" class="ar">Ver en realidad aumentada</button>
+</model-viewer>
+<div class="hint" id="hint">Arrastrá para girar · pellizcá para acercar</div>
+<script>
+{
+  const q=new URLSearchParams(location.search),mv=document.getElementById('mv');
+  const m=q.get('m')||'';
+  // solo modelos de nuestro almacenamiento de Supabase
+  const ok=/^https:\/\/pirbfzakwgmfdywrsppt\.supabase\.co\/storage\/v1\/object\/public\/fotos\/share\/[A-Za-z0-9_-]+\.glb(\?v=\d+)?$/.test(m);
+  document.getElementById('t').textContent=(q.get('t')||'Propuesta 3D').slice(0,120);
+  document.getElementById('s').textContent=(q.get('s')||'').slice(0,160);
+  if(q.get('t'))document.title=q.get('t').slice(0,80)+' · 3D';
+  if(q.get('ar')==='fixed')mv.setAttribute('ar-scale','fixed');
+  if(!ok){mv.remove();document.getElementById('hint').remove();const d=document.createElement('div');d.className='err';d.textContent='El link no es válido o está incompleto.';document.body.appendChild(d)}
+  else{mv.src=m;
+    mv.addEventListener('progress',e=>{document.getElementById('bar').style.transform=`scaleX(${e.detail.totalProgress})`;if(e.detail.totalProgress>=1)document.getElementById('bar').style.opacity=0});
+    mv.addEventListener('error',()=>{const d=document.createElement('div');d.className='err';d.textContent='No se pudo cargar el modelo. Puede que el link haya cambiado: pedí uno nuevo.';document.body.appendChild(d)})}
+}
+</script>
+</body>
+</html>

@@ -48,6 +48,11 @@ Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - Ubicación de un armado: `(x,y)` es la esquina frente-izquierda; `rot` 0/90/180/270 (horario). Con rot 0 el frente mira hacia abajo del plano. `plMap()` pasa coordenadas del armado al salón; al girar se compensa para que gire sobre su centro.
 - Primer salón cargado: Vallerga (Chivilcoy) desde el plano de una event planner: salón 24×12 + sector 15×6, deck Summit 4×4, carpa exterior 12×20, barra de cemento fija. Faltan techos y puertas.
 
+## Compartir 3D y recorrido
+- "Compartir 3D" (armados y salones): exporta la escena a `.glb`, la sube a `fotos/share/<shareKey>.glb` (upsert, `shareKey` guardado en el armado/salón, así el link no cambia) y arma un link a `ver.html?m=<url pública>&t=<título>&s=<subtítulo>[&ar=fixed]`.
+- `ver.html`: página pública sin login con `<model-viewer>` 4.4.0 (girar, zoom y realidad aumentada; en armados a escala real con `ar=fixed`). Solo acepta modelos de `.../public/fotos/share/`. No muestra precios.
+- "🎥 Grabar recorrido" (en la pestaña 3D): `recordTour()` mueve la cámara por un camino (`tourPath()`: en armados acercamiento + media vuelta; en salones una persona mirando alrededor hacia los armados y después vista general), graba el canvas con MediaRecorder a 1280×720 (MP4 si el navegador puede, si no WebM) y lo descarga.
+
 ## Presupuesto (`quotes`)
 `{title, client, contact, date, venue, brandId, status, currency, intro, packs:[{name, desc, rec, adj, adjVal, lines:[{itemId, name, unit, qty, w, h, price, cur, cost, note}]}], extras:[...], showExtraPrices, showLinePrices, photoIds, itemPhotos, layoutIds, conditions}`
 - Las líneas copian el precio al agregarse; "↻ Precios del catálogo" los refresca.

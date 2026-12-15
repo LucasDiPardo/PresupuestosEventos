@@ -450,13 +450,13 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>
     <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:600">Repetir en grilla (techos, filas)</summary><div class="grid" style="margin-top:8px"><label class="f">A lo ancho<input type="number" min="1" step="1" id="repx" value="4"></label><label class="f">Hacia atrás<input type="number" min="1" step="1" id="repz" value="1"></label><label class="f">Separación (m)<input type="number" min="0" step=".05" id="repg" value=".5"></label></div><button class="btn sm" id="repgo" style="margin-top:8px">Repetir</button><p class="muted small" style="margin:6px 0 0">Crea copias a la derecha y hacia atrás de este elemento.</p></details>`}
   app.innerHTML=`<div class="edbar"><button class="btn" id="layback">← ${S.backTo?'Volver al presupuesto':S.backToSal?'Volver al salón':'Armados'}</button><button class="btn sm" id="laysave">Guardar</button><span class="saved" id="lsaved">Guardado</span><span class="sp"></span>
-    <button class="btn sm" id="laydup">Duplicar</button><button class="btn sm x" id="laydel">Eliminar</button><button class="btn sm" id="laypdf">PDF de planos</button><button class="btn sm" id="layglb" title="Para abrir en Blender">Exportar 3D (.glb)</button><button class="btn pri" id="toquote">Pasar a presupuesto</button></div>
+    <button class="btn sm" id="laydup">Duplicar</button><button class="btn sm x" id="laydel">Eliminar</button><button class="btn sm" id="laypdf">PDF de planos</button><button class="btn sm" id="layglb" title="Para abrir en Blender">Exportar 3D (.glb)</button><button class="btn sm" id="layshare" title="Link para que el cliente lo vea en 3D">Compartir 3D</button><button class="btn pri" id="toquote">Pasar a presupuesto</button></div>
   <div class="dz"><div><div class="tools">
      <button class="btn sm" data-add="screen">+ Pantalla</button><button class="btn sm" data-add="stage">+ Escenario</button><button class="btn sm" data-add="booth">+ Cabina DJ</button>
      <button class="btn sm" data-add="light:beam">+ Beam</button><button class="btn sm" data-add="light:mstrobe">+ Cabezal strobo</button><button class="btn sm" data-add="light:strobe">+ Strobo</button><button class="btn sm" data-add="light:spot">+ Spot</button>
      <button class="btn sm" data-add="tower">+ Torre Layher</button><button class="btn sm" data-add="truss">+ Truss</button><button class="btn sm" data-add="person">+ Persona</button></div>
     <div class="tools"><span class="muted small" style="align-self:center">Formas:</span>${Object.entries(SHAPES).map(([k,l])=>`<button class="btn sm" data-add="shape:${k}">+ ${l.split(' /')[0]}</button>`).join('')}</div>
-    <div class="vtabs">${[['front','Frente'],['top','Planta'],['side','Costado'],['3d','3D']].map(([k,l])=>`<button class="${(S.lview||'front')===k?'on':''}" data-lview="${k}">${l}</button>`).join('')}${S.lview==='3d'?'<span class="muted small">Arrastrá para girar · rueda o pellizco para acercar</span>':''}</div>
+    <div class="vtabs">${[['front','Frente'],['top','Planta'],['side','Costado'],['3d','3D']].map(([k,l])=>`<button class="${(S.lview||'front')===k?'on':''}" data-lview="${k}">${l}</button>`).join('')}${S.lview==='3d'?'<button id="lrec" style="margin-left:6px">🎥 Grabar recorrido</button><span class="muted small">Arrastrá para girar · rueda o pellizco para acercar</span>':''}</div>
     <div class="cv" id="cv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del armado<input data-lk="name" value="${esc(L.name||'')}"></label>
       <label class="f">Cliente / evento<input data-lk="client" value="${esc(L.client||'')}" placeholder="ej: XV Camila · Vallerga"></label>
@@ -617,12 +617,12 @@ function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
     else if(pl)det=`<h3>${esc(L?.name||'Armado')}</h3><p class="muted small" style="margin:0 0 8px">El texto "frente" marca hacia dónde mira el público.</p><div class="grid">${ni('pl',pl,'x','Posición X (m)')}${ni('pl',pl,'y','Posición Y (m)')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-srot="${esc(pl.id)}:-90">⟲ 90°</button><button class="btn sm" data-srot="${esc(pl.id)}:90">⟳ 90°</button>${lockB('pl',pl)}${L?`<button class="btn sm" data-openlay="${esc(L.id)}">Editar armado</button>`:''}<button class="btn sm x" data-sdel="pl:${esc(pl.id)}">Sacar del salón</button></div>`}
   app.innerHTML=`<div class="edbar"><button class="btn" id="salback">← Salones</button><span class="saved" id="ssaved">Guardado</span><span class="sp"></span>
-    <button class="btn sm" id="saldup">Duplicar</button><button class="btn sm x" id="saldel">Eliminar</button><button class="btn sm" id="salpdf">PDF del salón</button><button class="btn pri" id="salglb">Exportar 3D (.glb)</button></div>
+    <button class="btn sm" id="saldup">Duplicar</button><button class="btn sm x" id="saldel">Eliminar</button><button class="btn sm" id="salpdf">PDF del salón</button><button class="btn sm" id="salshare" title="Link para que el cliente lo vea en 3D">Compartir 3D</button><button class="btn pri" id="salglb">Exportar 3D (.glb)</button></div>
   <div class="dz"><div><div class="tools"><select id="addpl" style="width:auto;min-width:220px"><option value="">+ Ubicar un armado…</option>${[...S.layouts].filter(L=>!L.fromSalon).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(L=>`<option value="${esc(L.id)}">${esc(L.name||'Armado')}${L.client?' · '+esc(L.client):''}</option>`).join('')}</select><button class="btn sm" id="salnewlay">+ Armado nuevo acá</button>
       <label class="ck" style="margin-left:6px"><input type="checkbox" id="walls" ${S.salWalls?'checked':''}> Editar paredes y fijos</label>
       </div><div class="tools"><button class="btn sm" data-piece="stage">+ Escenario</button><button class="btn sm" data-piece="screen">+ Pantalla</button><button class="btn sm" data-piece="booth">+ Cabina DJ</button><button class="btn sm" data-piece="tower">+ Torre Layher</button><button class="btn sm" data-piece="truss">+ Truss</button><button class="btn sm" data-piece="shape">+ Forma</button></div><div class="tools"><button class="btn sm" data-sfurn="mesa_r">+ Mesa redonda</button><button class="btn sm" data-sfurn="mesa_c">+ Mesa cuadrada</button><button class="btn sm" data-sfurn="tablon">+ Tablón</button><button class="btn sm" data-sfurn="living">+ Living</button><button class="btn sm" data-sfurn="pista">+ Piso metalizado</button><button class="btn sm" data-sfurn="techo">+ Techo espejado</button>
       ${S.salWalls?'<button class="btn sm" data-sadd="zone">+ Zona</button><button class="btn sm" data-sadd="barra">+ Barra</button><button class="btn sm" data-sadd="columna">+ Columna</button><button class="btn sm" data-sadd="puerta">+ Puerta</button><button class="btn sm" data-sadd="otro">+ Otro fijo</button>':''}</div>
-    <div class="vtabs">${[['plan','Planta'],['3d','3D']].map(([k,l])=>`<button class="${(S.salView||'plan')===k?'on':''}" data-sview="${k}">${l}</button>`).join('')}${S.salView==='3d'?'<span class="muted small">Arrastrá para girar · rueda o pellizco para acercar · para mover cosas volvé a Planta</span>':''}</div>
+    <div class="vtabs">${[['plan','Planta'],['3d','3D']].map(([k,l])=>`<button class="${(S.salView||'plan')===k?'on':''}" data-sview="${k}">${l}</button>`).join('')}${S.salView==='3d'?'<button id="srec" style="margin-left:6px">🎥 Grabar recorrido</button><span class="muted small">Arrastrá para girar · rueda o pellizco para acercar · para mover cosas volvé a Planta</span>':''}</div>
     <div class="cv" id="scv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del salón<input data-sk="name" value="${esc(Sa.name||'')}"></label><label class="f">Marca del PDF<select data-sk="brandId">${S.brands.map(b=>`<option value="${esc(b.id)}" ${b.id===Sa.brandId?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><label class="f">Notas<input data-sk="notes" value="${esc(Sa.notes||'')}"></label></div></div></div>
    <div class="side"><div class="card sec">${det}</div><div class="card sec" id="swarn"></div><div class="card sec" id="ssum"></div></div></div>`;
@@ -672,6 +672,50 @@ async function newPiece(t){const Sa=S.sal,D=PIECES[t],e={id:uid(),t,x:0,z:0,y:D.
   S.salSel='pl:'+pid;salTouch(true)}
 function pieceTouch(L){L.updatedAt=Date.now();fitPiece(L);clearTimeout(S.pieceT);S.pieceT=setTimeout(()=>put('layouts',L),600);drawSalon()}
 function lockGlyph(x,y){const f=v=>(+v).toFixed(3);return `<g pointer-events="none"><rect x="${f(x+.08)}" y="${f(y+.2)}" width=".3" height=".24" rx=".04" fill="#f59e0b"/><path d="M${f(x+.13)} ${f(y+.2)} v-.07 a.1 .1 0 0 1 .2 0 v.07" fill="none" stroke="#f59e0b" stroke-width=".05"/></g>`}
+
+/* ---------- compartir 3D (link para el cliente) y recorrido en video ---------- */
+const sceneToGlb=sc=>new Promise((ok,ko)=>{try{new THREE.GLTFExporter().parse(sc,ok,{binary:true})}catch(e){ko(e)}});
+const shareBase=()=>location.origin+location.pathname.replace(/[^/]*$/,'');
+async function share3D(btn,kind){const obj=kind==='lay'?S.lay:S.sal,label=btn.textContent;btn.disabled=true;btn.textContent='Subiendo…';
+  try{await loadThree();const buf=await sceneToGlb(kind==='lay'?buildScene(obj):buildSalonScene(obj));
+    if(!obj.shareKey)obj.shareKey=(uid()+uid()).replace(/[^a-z0-9]/g,'');
+    const path=`share/${obj.shareKey}.glb`;
+    const{error}=await sb.storage.from(BUCKET).upload(path,new Blob([buf],{type:'model/gltf-binary'}),{contentType:'model/gltf-binary',upsert:true,cacheControl:'60'});if(error)throw error;
+    if(kind==='lay'){clearTimeout(laySaveT);await put('layouts',obj)}else{clearTimeout(S.salT);await put('salones',obj)}
+    const b=brandOf(obj.brandId),mUrl=`${SB_URL}/storage/v1/object/public/${BUCKET}/${path}?v=${Date.now()}`;
+    const link=shareBase()+'ver.html?'+new URLSearchParams({m:mUrl,t:obj.name||'Propuesta 3D',s:[obj.client,b.name].filter(Boolean).join(' · '),...(kind==='lay'?{ar:'fixed'}:{})}).toString();
+    const bx=document.createElement('div');
+    bx.innerHTML=`<p style="margin:0 0 10px">Link para el cliente: ve el ${kind==='lay'?'armado':'salón'} en 3D, lo gira con el dedo y, en celulares compatibles, lo ve en realidad aumentada${kind==='lay'?' a escala real':''}. No muestra precios.</p>
+      <input readonly id="shl" style="font-size:13px"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="shc">Copiar link</button><a class="btn sm" id="sho" target="_blank" rel="noopener">Abrir</a><a class="btn sm" id="shw" target="_blank" rel="noopener">Mandar por WhatsApp</a></div>
+      <p class="muted small" style="margin:10px 0 0">Si después cambiás el ${kind==='lay'?'armado':'salón'}, tocá "Compartir 3D" de nuevo: el link sigue siendo el mismo y se actualiza.</p>`;
+    $('#shl',bx).value=link;$('#sho',bx).href=link;$('#shw',bx).href='https://wa.me/?text='+encodeURIComponent((obj.name||'Propuesta 3D')+': '+link);
+    $('#shc',bx).onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copiado')}catch(e){$('#shl',bx).select();toast('Copialo con Ctrl+C')}};
+    modal('Compartir en 3D',bx,{ok:'Listo',wide:false})}
+  catch(e){toast('No se pudo compartir: '+(e.message||e))}finally{btn.disabled=false;btn.textContent=label}}
+
+const lerp=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u),ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+function tourPath(kind){
+  if(kind==='lay'){const L=S.lay,W=num(L.w)||12,H=num(L.h)||6,D=num(L.dep)||6,tg=[0,H*.4,0],r=D/2+Math.max(4,W*.5),far=D/2+Math.max(W,H)*1.4;
+    return k=>{if(k<.45){const u=ease(k/.45);return{p:lerp([0,1.7,far],[0,1.7,r],u),l:tg}}const u=ease((k-.45)/.55),a=u*Math.PI*.42;return{p:[r*Math.sin(a),1.7+(H*.85-1.7)*u,r*Math.cos(a)],l:tg}}}
+  const Sa=S.sal,B=salBounds(Sa),z=Sa.zones[0]?zr(Sa.zones[0]):B,cx=(z.x0+z.x1)/2,cz=(z.y0+z.y1)/2,bx=(B.x0+B.x1)/2,bz=(B.y0+B.y1)/2,sz=Math.max(B.x1-B.x0,B.y1-B.y0,8);
+  const P=[cx,1.7,cz+(z.y1-z.y0)*.2],fa=(Sa.places||[]).map(pl=>plFoot(pl)?.all).filter(Boolean);let y0=0;
+  if(fa.length){const ax=fa.reduce((s,r)=>s+(r.x0+r.x1)/2,0)/fa.length,az=fa.reduce((s,r)=>s+(r.y0+r.y1)/2,0)/fa.length;y0=Math.atan2(ax-P[0],-(az-P[2]))}
+  const look=y=>[P[0]+Math.sin(y+y0)*8,1.5,P[2]-Math.cos(y+y0)*8],over=[bx+sz*.15,sz*.55,bz+sz*.75];
+  return k=>{if(k<.6){const u=ease(k/.6),y=(-110+220*u)*Math.PI/180;return{p:lerp(P,[P[0]+Math.sin(y0)*(z.y1-z.y0)*.15,1.7,P[2]-Math.cos(y0)*(z.y1-z.y0)*.15],u),l:look(y)}}
+    const u=ease((k-.6)/.4),end=look(110*Math.PI/180);return{p:lerp([P[0]+Math.sin(y0)*(z.y1-z.y0)*.15,1.7,P[2]-Math.cos(y0)*(z.y1-z.y0)*.15],over,u),l:lerp(end,[bx,0,bz],u)}}}
+async function recordTour(btn,kind){const V=kind==='lay'?V3:V3S;if(!V||!V.sc)return toast('Abrí la vista 3D primero');
+  const cv=V.r.domElement;if(!window.MediaRecorder||!cv.captureStream)return toast('Este navegador no puede grabar video. Probá con Chrome en la compu.');
+  const type=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!type)return toast('Este navegador no puede grabar video.');
+  const r=V.r,cam=V.cam,ctl=V.ctl,pr=r.getPixelRatio(),pos=cam.position.clone(),tg=ctl.target.clone(),path=tourPath(kind),DUR=kind==='lay'?12000:16000;let cancel=false;
+  const cover=document.createElement('div');cover.className='ov';cover.innerHTML='<div class="dlg" style="max-width:340px;padding:22px;text-align:center;gap:10px"><b>Grabando el recorrido…</b><span class="muted small" id="rect">0 s</span><button class="btn sm" id="recx">Cancelar</button></div>';document.body.appendChild(cover);$('#recx',cover).onclick=()=>{cancel=true};
+  ctl.enabled=false;r.setPixelRatio(1);r.setSize(1280,720,false);cam.aspect=1280/720;cam.updateProjectionMatrix();
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:8e6}),chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  try{rec.start(250);const t0=performance.now();
+    await new Promise(res=>{const step=now=>{const k=Math.min(1,(now-t0)/DUR),{p,l}=path(k);cam.position.set(...p);cam.lookAt(...l);r.render(V.sc,cam);const el=$('#rect',cover);if(el)el.textContent=Math.round((now-t0)/1000)+' de '+DUR/1000+' s';if(k<1&&!cancel)requestAnimationFrame(step);else res()};requestAnimationFrame(step)});
+    await new Promise(res=>{rec.onstop=res;rec.stop()});
+    if(!cancel){const obj=kind==='lay'?S.lay:S.sal,ext=type.includes('mp4')?'mp4':'webm';saveFile(new Blob(chunks,{type:type.split(';')[0]}),(cleanName('Recorrido '+(obj.name||''))||'Recorrido')+'.'+ext);toast(ext==='webm'?'Video listo (WebM: se ve en WhatsApp web y en la mayoría de los celulares)':'Video listo')}}
+  catch(e){toast('No se pudo grabar: '+(e.message||e))}
+  finally{cover.remove();cam.position.copy(pos);ctl.target.copy(tg);ctl.enabled=true;r.setPixelRatio(pr);ctl.update();kind==='lay'?draw3D():drawSalon3D()}}
 let sdrag=null;
 app.addEventListener('pointerdown',e=>{const svg=$('#svs');if(!svg||!S.sal)return;const g=e.target.closest('#svs [data-sid]');
   if(!g){if(e.target.closest('#svs')&&S.salSel){S.salSel=null;renderSalon()}return}
@@ -913,6 +957,8 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='saldel'){if(await confirmar('Eliminar salón',`Se borra “${S.sal.name}”. Los armados no se borran.`)){clearTimeout(S.salT);await del('salones',S.sal.id);S.sal=null;render()}return}
   if(t.id==='salpdf'){const Sa=S.sal,b=brandOf(Sa.brandId);return exportPdf(t,{build:h=>salonPage(h,Sa),imgs:[b.logo?blob(b.logo):''],name:'Salon '+(Sa.name||'')})}
   if(t.id==='salglb')return exportSalonGlb(t);
+  if(t.id==='salshare')return share3D(t,'sal');
+  if(t.id==='srec')return recordTour(t,'sal');
   if(d.sadd){const z=S.sal.zones[0]||{x:0,y:0,w:10,d:10};const k=d.sadd,id=uid();
     if(k==='zone'){S.sal.zones.push({id,name:'Zona',x:num(z.x)+num(z.w)+1,y:num(z.y),w:6,d:6,h:num(z.h)});S.salSel='zone:'+id}
     else{const dims={barra:[6,1.5,1.1],columna:[.5,.5,0],puerta:[1.6,1.5,0],otro:[2,1,1]}[k];S.sal.fixed.push({id,t:k,name:FIXK[k][0],x:num(z.x)+1,y:num(z.y)+1,w:dims[0],d:dims[1],h:dims[2]});S.salSel='fixed:'+id}
@@ -941,6 +987,8 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='laydup'){clearTimeout(laySaveT);await put('layouts',S.lay);S.lay=newLayout(S.lay);await put('layouts',S.lay);render();toast('Copia creada');return}
   if(t.id==='laydel'){if(await confirmar('Eliminar armado',`Se borra “${S.lay.name}”. Los presupuestos que lo usaban dejan de mostrarlo.`)){clearTimeout(laySaveT);await del('layouts',S.lay.id);S.lay=null;render()}return}
   if(t.id==='toquote')return toQuote();
+  if(t.id==='layshare')return share3D(t,'lay');
+  if(t.id==='lrec')return recordTour(t,'lay');
   if(t.id==='layglb'){clearTimeout(laySaveT);put('layouts',S.lay);return exportGlb(t)}
   if(d.lview){S.lview=d.lview==='front'?null:d.lview;renderDesigner();return}
   if(t.id==='laypdf'){clearTimeout(laySaveT);put('layouts',S.lay);return exportLayout(t)}
