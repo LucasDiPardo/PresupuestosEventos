@@ -30,9 +30,11 @@ Web interna de **Lucas Di Pardo** (DJ, Chivilcoy) y **Barisone Barbalace** (téc
 `{id, name, client, brandId, notes, template, w, h, dep, els:[...]}` — `w` ancho, `h` alto, `dep` profundidad del espacio (m).
 Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - `x` desde la izquierda, `y` altura desde el piso, `z` desde el frente hacia atrás (0 = frente/boca), `w/h/d` ancho/alto/fondo, `ang` giro en el plano frontal (grados, horario).
-- Tipos `t`: `screen` (w,h múltiplos de 0,5; `label`), `stage`, `booth`, `light` (`kind`: beam, mstrobe, strobe, spot, wash, par), `tower`, `truss`, `person`.
+- Tipos `t`: `screen` (w,h múltiplos de 0,5; `label`), `stage`, `booth`, `light` (`kind`: beam, mstrobe, strobe, spot, wash, par), `tower`, `truss`, `person`, `shape`.
+- `shape` (escenografía y techos): `shape` box | cylinder | sphere | cone | panel, `axis` y | x | z (cilindro parado o acostado), `color`, `finish` mate | espejado | trans, `label`. Diámetro y largo se guardan en w/h/d (`shapeDims()`, `shapeSet()`, `shapeNorm()`). No pasan al presupuesto ni al stock.
+- "Repetir en grilla" copia el elemento seleccionado n veces a lo ancho y hacia atrás con una separación.
 - Pantallas viejas con `cols/rows/rot` se convierten a metros con `normEl()`.
-- En 3D/glb: eje Y arriba, metros, el frente mira a +Z.
+- En 3D/glb: eje Y arriba, metros, el frente mira a +Z. Acabado espejado con metalness .7 (con 1 el visor sin mapa de entorno lo muestra negro).
 
 ## Salón (`salones`)
 `{id, name, brandId, notes, zones:[{id,name,x,y,w,d,h}], fixed:[{id,t,name,x,y,w,d,h}], places:[{id,layoutId,x,y,rot}], furn:[{id,t,name,x,y,w,d,h,seats}]}`
@@ -40,7 +42,7 @@ Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - `fixed.t`: barra, columna, puerta (área de paso libre), otro.
 - `furn` (mobiliario y áreas, siempre arrastrables): `mesa_r` (w = diámetro), `mesa_c` (w = lado), `tablon`, `living`, `pista` (piso metalizado, m²), `techo` (techo espejado, m², `h` = altura de colgado). `(x,y)` = esquina superior izquierda de lo que ocupa con sillas (`fp()`). Avisos: se sale del salón, choca con fijos/armados, mesa sobre la pista, sillas que se chocan, techo espejado más alto que el techo.
 - `locked: true` en zonas, fijos, mobiliario o armados ubicados: no se arrastran, no se mueven con flechas ni se giran (candado en el plano).
-- Piezas sueltas: escenario, pantalla, cabina, torre o truss creados desde el salón son armados de un solo elemento con `fromSalon: <id del salón>` (`newPiece()`, `fitPiece()`). Se editan en el panel del salón, no aparecen en la lista de Armados ni en "Ubicar un armado", se borran al sacarlos del salón y se copian al duplicarlo.
+- Piezas sueltas: escenario, pantalla, cabina, torre, truss o forma creados desde el salón son armados de un solo elemento con `fromSalon: <id del salón>` (`newPiece()`, `fitPiece()`). Se editan en el panel del salón, no aparecen en la lista de Armados ni en "Ubicar un armado", se borran al sacarlos del salón y se copian al duplicarlo.
 - "Armado nuevo acá" crea un armado completo, lo ubica y abre el diseñador con `S.backToSal` para volver al salón.
 - Vista 3D del salón: `buildSalonScene()` (la misma escena que el `.glb`) + contorno de las zonas.
 - Ubicación de un armado: `(x,y)` es la esquina frente-izquierda; `rot` 0/90/180/270 (horario). Con rot 0 el frente mira hacia abajo del plano. `plMap()` pasa coordenadas del armado al salón; al girar se compensa para que gire sobre su centro.

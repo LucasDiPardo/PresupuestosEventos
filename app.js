@@ -254,18 +254,40 @@ function exportQuote(btn){const q=S.cur,b=brandOf(q.brandId);
 
 /* ================= ARMADOS (diseñador 2D) ================= */
 const KINDS={beam:['Cabezal Beam','#a78bfa',/beam/i],spot:['Spot','#fbbf24',/spot/i],wash:['Wash','#60a5fa',/wash/i],mstrobe:['Cabezal strobo','#e5e7eb',/cabezal strobo/i],strobe:['Strobo / barra','#f1f5f9',/^strobo/i],par:['Par LED','#f472b6',/par/i]};
-const TNAME={screen:'Pantalla LED',stage:'Escenario',light:'Luz',truss:'Truss',tower:'Torre Layher',booth:'Cabina DJ',person:'Persona (escala)'};
+const TNAME={screen:'Pantalla LED',stage:'Escenario',light:'Luz',truss:'Truss',tower:'Torre Layher',booth:'Cabina DJ',person:'Persona (escala)',shape:'Forma'};
+/* formas libres para escenografía y techos */
+const SHAPES={box:'Caja / rectángulo',cylinder:'Cilindro',sphere:'Esfera',cone:'Cono',panel:'Panel'};
+const AXES={y:'Parado (vertical)',x:'Acostado a lo ancho',z:'Acostado hacia atrás'};
+const FINISH={mate:'Mate',espejado:'Espejado',trans:'Translúcido'};
+const SDEF={box:{w:1,h:1,d:1},cylinder:{w:.6,h:2,d:.6},sphere:{w:.5,h:.5,d:.5,y:3},cone:{w:1,h:1.5,d:1},panel:{w:2,h:2.5,d:.05}};
+function shapeDims(e){const a=e.axis||'y';if(e.shape==='sphere')return{diam:num(e.w)};if(e.shape==='cone')return{diam:num(e.w),len:num(e.h)};
+  if(e.shape==='cylinder')return a==='x'?{diam:num(e.h),len:num(e.w)}:a==='z'?{diam:num(e.w),len:num(e.d)}:{diam:num(e.w),len:num(e.h)};return{}}
+function shapeSet(e,f,v){v=Math.max(.02,v);const a=e.axis||'y';
+  if(f==='diam'){if(e.shape==='sphere'){e.w=e.h=e.d=v}else if(e.shape==='cylinder'&&a==='x'){e.h=e.d=v}else if(e.shape==='cylinder'&&a==='z'){e.w=e.h=v}else{e.w=e.d=v}}
+  else if(f==='len'){if(e.shape==='cylinder'&&a==='x')e.w=v;else if(e.shape==='cylinder'&&a==='z')e.d=v;else e.h=v}else e[f]=v}
+function shapeNorm(e,prevDims){const pd=prevDims||{},dm=pd.diam||Math.min(num(e.w)||1,num(e.h)||1),ln=pd.len||Math.max(num(e.w)||1,num(e.h)||1);
+  if(e.shape==='sphere')shapeSet(e,'diam',dm);else if(e.shape==='cylinder'||e.shape==='cone'){if(e.shape==='cone')e.axis='y';shapeSet(e,'diam',dm);shapeSet(e,'len',ln)}}
+const shapeColor=e=>e.finish==='espejado'?'#e2e8f0':hex(e.color,'#a1a1aa');
+/* campos de una forma; attr(f) arma el atributo data-* según dónde se edite */
+function shapeFields(e,attr){const nIn=(f,l,v,step='.05')=>`<label class="f">${l}<input type="number" step="${step}" min="0" ${attr(f)} value="${esc(+(+v).toFixed(3))}"></label>`,sel=(f,l,opts,v)=>`<label class="f">${l}<select ${attr(f)}>${Object.entries(opts).map(([k,t])=>`<option value="${k}" ${v===k?'selected':''}>${t}</option>`).join('')}</select></label>`;
+  const sd=shapeDims(e);let h=sel('shape','Forma',SHAPES,e.shape||'box');
+  if(e.shape==='cylinder')h+=sel('axis','Posición',AXES,e.axis||'y');
+  if(e.shape==='sphere')h+=nIn('diam','Diámetro (m)',sd.diam);
+  else if(e.shape==='cylinder'||e.shape==='cone')h+=nIn('diam',e.shape==='cone'?'Diámetro de la base (m)':'Diámetro (m)',sd.diam)+nIn('len',e.shape==='cone'||(e.axis||'y')==='y'?'Alto (m)':'Largo (m)',sd.len);
+  else h+=nIn('w','Ancho (m)',e.w)+nIn('h','Alto (m)',e.h)+nIn('d','Fondo (m)',e.d,'.01');
+  h+=`<label class="f">Color<input type="color" ${attr('color')} value="${hex(e.color,'#a1a1aa')}" style="height:40px;padding:2px"></label>`+sel('finish','Acabado',FINISH,e.finish||'mate')+`<label class="f">Nombre (opcional)<input ${attr('label')} value="${esc(e.label||'')}" placeholder="ej: Arco de entrada"></label>`;return h}
 const half=v=>Math.max(.5,Math.round(num(v)*2)/2);
 /* pantallas viejas guardadas en módulos -> metros */
 function normEl(e){if(e.t==='screen'&&e.w==null&&e.cols!=null){e.w=e.cols*(e.rot?1:.5);e.h=e.rows*(e.rot?.5:1);delete e.cols;delete e.rows;delete e.rot}return e}
-const DDEF={screen:.15,stage:2.4,booth:.7,truss:.3,tower:2,light:.4,person:.3};
+const DDEF={screen:.15,stage:2.4,booth:.7,truss:.3,tower:2,light:.4,person:.3,shape:1};
 const dOf=e=>e.t==='light'||e.t==='person'?DDEF[e.t]:(num(e.d)||DDEF[e.t]||.5);
 function box(e){return{...box2(e),d:dOf(e)}}
 function box2(e){normEl(e);switch(e.t){case 'light':return e.kind==='strobe'?{w:.6,h:.22}:e.kind==='mstrobe'?{w:.6,h:.45}:{w:.4,h:.45};case 'person':return{w:.5,h:1.75};default:return{w:num(e.w)||1,h:num(e.h)||1}}}
-function layoutSum(L){const r={screens:[],m2:0,stages:[],stageM2:0,lights:{},trussM:0,towers:0,booths:0};
+function layoutSum(L){const r={screens:[],m2:0,stages:[],stageM2:0,lights:{},trussM:0,towers:0,booths:0,shapes:{}};
   for(const e of L.els||[]){const b=box(e);
     if(e.t==='screen'){const m2=b.w*b.h;r.screens.push({w:b.w,h:b.h,m2,label:e.label||''});r.m2+=m2}
     else if(e.t==='stage'){const m2=b.w*num(e.d);r.stages.push({w:b.w,d:num(e.d),h:b.h,m2});r.stageM2+=m2}
+    else if(e.t==='shape'){const k=SHAPES[e.shape||'box'];r.shapes[k]=(r.shapes[k]||0)+1}
     else if(e.t==='light')r.lights[e.kind]=(r.lights[e.kind]||0)+1;
     else if(e.t==='truss')r.trussM+=Math.max(b.w,b.h);
     else if(e.t==='tower')r.towers++;else if(e.t==='booth')r.booths++}
@@ -275,6 +297,7 @@ function sumChips(L){const r=layoutSum(L),o=[];
   if(r.screens.length>1)o.push(`Total pantalla: ${fmtN(r.m2)} m²`);
   r.stages.forEach(s=>o.push(`Escenario ${fmtN(s.w)} × ${fmtN(s.d)} m · h ${fmtN(s.h)} m`));
   Object.entries(r.lights).forEach(([k,n])=>o.push(`${n} × ${KINDS[k]?.[0]||k}`));
+  Object.entries(r.shapes).forEach(([k,n])=>o.push(`${n} × ${k.split(' /')[0]}`));
   if(r.trussM)o.push(`Truss ${fmtN(r.trussM)} m`);if(r.towers)o.push(`${r.towers} torre${r.towers>1?'s':''} Layher`);if(r.booths)o.push('Cabina DJ');
   return o}
 function elSVG(e,selId){const b=box(e),x=num(e.x),y=-(num(e.y)+b.h),w=b.w,h=b.h,o=[];const fs=v=>v.toFixed(3);
@@ -300,12 +323,19 @@ function elSVG(e,selId){const b=box(e),x=num(e.x),y=-(num(e.y)+b.h),w=b.w,h=b.h,
         `<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height=".22" fill="${col}" stroke="#94a3b8" stroke-width=".02" rx=".02"/><line x1="${fs(x+.05)}" y1="${fs(y+.11)}" x2="${fs(x+w-.05)}" y2="${fs(y+.11)}" stroke="#fde68a" stroke-width=".03"/>`)}
     else{if(L_RAYS)o.push(`<polygon points="${fs(cx-.08)},${fs(by-.32)} ${fs(cx+.08)},${fs(by-.32)} ${fs(cx+.32)},${fs(by-2.2)} ${fs(cx-.32)},${fs(by-2.2)}" fill="${col}" opacity=".13"/>`);
       o.push(`<rect x="${fs(x)}" y="${fs(by-.1)}" width="${fs(w)}" height=".1" fill="#3f3f46" stroke="${col}" stroke-width=".015"/><circle cx="${fs(cx)}" cy="${fs(by-.28)}" r=".15" fill="#27272a" stroke="${col}" stroke-width=".035"/>`)}}
+  else if(e.t==='shape'){const col=shapeColor(e),op=e.finish==='trans'?'.35':'1',st=e.finish==='espejado'?'#f8fafc':'rgba(0,0,0,.35)',a=e.axis||'y';
+    if(e.shape==='sphere'||(e.shape==='cylinder'&&a==='z'))o.push(`<circle cx="${fs(x+w/2)}" cy="${fs(y+h/2)}" r="${fs(Math.min(w,h)/2)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
+    else if(e.shape==='cone')o.push(`<polygon points="${fs(x)},${fs(y+h)} ${fs(x+w/2)},${fs(y)} ${fs(x+w)},${fs(y+h)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
+    else if(e.shape==='cylinder'&&a==='x')o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" rx="${fs(h/2)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
+    else if(e.shape==='cylinder')o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/><ellipse cx="${fs(x+w/2)}" cy="${fs(y)}" rx="${fs(w/2)}" ry="${fs(Math.min(.12,w*.15))}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
+    else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
+    if(e.label&&w>=.8)o.push(`<text x="${fs(x+w/2)}" y="${fs(y+h/2+.07)}" font-size="${fs(Math.min(.2,w*.9/(.6*e.label.length)))}" fill="#0b0c10" text-anchor="middle">${esc(e.label)}</text>`)}
   else if(e.t==='person'){const cx=x+w/2,by=-num(e.y);o.push(`<circle cx="${fs(cx)}" cy="${fs(by-1.6)}" r=".12" fill="#52525b"/><rect x="${fs(cx-.18)}" y="${fs(by-1.45)}" width=".36" height=".7" rx=".08" fill="#52525b"/><rect x="${fs(cx-.15)}" y="${fs(by-.8)}" width=".12" height=".8" fill="#52525b"/><rect x="${fs(cx+.03)}" y="${fs(by-.8)}" width=".12" height=".8" fill="#52525b"/>`)}
   if(selId===e.id)o.push(`<rect x="${fs(x-.06)}" y="${fs(y-.06)}" width="${fs(w+.12)}" height="${fs(h+.12)}" fill="none" stroke="#f59e0b" stroke-width=".035" stroke-dasharray=".12 .08"/>`);
   const ang=num(e.ang)%360;const tr=ang?` transform="rotate(${ang} ${fs(x+w/2)} ${fs(y+h/2)})"`:'';
   return `<g data-id="${esc(e.id)}"${tr}>${o.join('')}</g>`}
 let L_RAYS=true;
-const ORDER={tower:0,truss:1,stage:2,booth:3,screen:4,person:5,light:6};
+const ORDER={tower:0,truss:1,stage:2,booth:3,shape:3.5,screen:4,person:5,light:6};
 const VNAME={front:'Frente',top:'Planta (vista de arriba)',side:'Costado (vista lateral)'};
 const VAX={front:['x','y'],top:['x','z'],side:['z','y']};
 function spaceOf(L,v){const W=num(L.w)||12,H=num(L.h)||6,D=num(L.dep)||6;return v==='top'?[W,D]:v==='side'?[D,H]:[W,H]}
@@ -316,6 +346,11 @@ function elFlat(e,v,selId){const{u,v:vv,du,dv}=uvOf(e,v),x=u,y=-(vv+dv),o=[];con
   if(e.t==='light'){const col=(KINDS[e.kind]||KINDS.beam)[1];
     if(v==='top')o.push(`<circle cx="${fs(x+du/2)}" cy="${fs(y+dv/2)}" r="${fs(Math.min(du,dv)/2)}" fill="#27272a" stroke="${col}" stroke-width=".035"/>`);
     else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="#27272a" stroke="${col}" stroke-width=".03" rx=".04"/>`)}
+  else if(e.t==='shape'){const col=shapeColor(e),op=e.finish==='trans'?'.35':'.9',a=e.axis||'y',normal=v==='top'?'y':'x';
+    const round=e.shape==='sphere'||((e.shape==='cylinder'||e.shape==='cone')&&a===normal);
+    if(round)o.push(`<ellipse cx="${fs(x+du/2)}" cy="${fs(y+dv/2)}" rx="${fs(du/2)}" ry="${fs(dv/2)}" fill="${col}" fill-opacity="${op}" stroke="rgba(0,0,0,.35)" stroke-width=".02"/>`);
+    else if(e.shape==='cone')o.push(`<polygon points="${fs(x)},${fs(y+dv)} ${fs(x+du/2)},${fs(y)} ${fs(x+du)},${fs(y+dv)}" fill="${col}" fill-opacity="${op}"/>`);
+    else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" ${e.shape==='cylinder'?`rx="${fs(Math.min(du,dv)/2)}"`:''} fill="${col}" fill-opacity="${op}" stroke="rgba(0,0,0,.35)" stroke-width=".02"/>`)}
   else if(e.t==='person'){if(v==='top')o.push(`<circle cx="${fs(x+du/2)}" cy="${fs(y+dv/2)}" r=".2" fill="#52525b"/>`);
     else{const cx=x+du/2,by=-vv;o.push(`<circle cx="${fs(cx)}" cy="${fs(by-1.6)}" r=".12" fill="#52525b"/><rect x="${fs(cx-.13)}" y="${fs(by-1.45)}" width=".26" height="1.45" rx=".08" fill="#52525b"/>`)}}
   else{const c=FLAT[e.t]||['#222','#888'];o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="${c[0]}" stroke="${c[1]}" stroke-width=".03"/>`);
@@ -357,6 +392,11 @@ function buildScene(L){const T=THREE,sc=new T.Scene(),W=num(L.w)||12,D=num(L.dep
     else if(e.t==='truss'||e.t==='tower')add(new T.BoxGeometry(b.w,b.h,b.d),mat(e.t==='truss'?'#c0c4cc':'#9ca3af',{transparent:true,opacity:.35}));
     else if(e.t==='light'){const col=(KINDS[e.kind]||KINDS.beam)[1];if(e.kind==='strobe'||e.kind==='mstrobe'){add(new T.BoxGeometry(b.w,.22,.2),mat('#e5e7eb',{emissive:'#fef3c7',emissiveIntensity:.4})).position.y=b.h/2-.11}
       else{add(new T.BoxGeometry(b.w,.1,.35),mat('#27272a')).position.y=-b.h/2+.05;const hd=add(new T.CylinderGeometry(.14,.14,.26,16),mat('#27272a',{emissive:col,emissiveIntensity:.25}));hd.position.y=.06}}
+    else if(e.t==='shape'){const m=mat(shapeColor(e),e.finish==='espejado'?{metalness:.7,roughness:.18}:e.finish==='trans'?{transparent:true,opacity:.4}:{}),a=e.axis||'y';
+      if(e.shape==='sphere')add(new T.SphereGeometry(b.w/2,24,16),m);
+      else if(e.shape==='cone')add(new T.ConeGeometry(b.w/2,b.h,24),m);
+      else if(e.shape==='cylinder'){const sd=shapeDims(e),me=add(new T.CylinderGeometry(sd.diam/2,sd.diam/2,sd.len,24),m);if(a==='x')me.rotation.z=Math.PI/2;else if(a==='z')me.rotation.x=Math.PI/2}
+      else add(new T.BoxGeometry(b.w,b.h,b.d),m)}
     else if(e.t==='person'){add(new T.CylinderGeometry(.18,.18,1.45,12),mat('#52525b')).position.y=-b.h/2+.725;add(new T.SphereGeometry(.12,12,10),mat('#52525b')).position.y=b.h/2-.15}
     sc.add(g)}
   return sc}
@@ -402,17 +442,20 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
     else if(e.t==='light')props+=`<label class="f" style="grid-column:1/-1">Tipo<select data-lp="kind">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}" ${e.kind===k?'selected':''}>${v[0]}</option>`).join('')}</select></label>`;
     else if(e.t==='truss')props+=n('w','Ancho (m)',e.w)+n('h','Alto (m)',e.h);
     else if(e.t==='tower'||e.t==='booth')props+=n('w','Ancho (m)',e.w)+n('h','Alto (m)',e.h,'.05');
+    else if(e.t==='shape')props+=shapeFields(e,f=>`data-lp="${f}"`);
     props+=n('x','Desde la izquierda (m)',e.x,'.05')+n('y','Altura desde el piso (m)',e.y,'.05')+n('z','Desde el frente hacia atrás (m)',num(e.z),'.05')+(['screen','booth','truss','tower'].includes(e.t)?n('d','Fondo (m)',dOf(e),'.05','.05'):'')+`</div>
     <div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">Giro</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px">
       <button class="btn sm" data-turn="-15" title="Girar a la izquierda">⟲ 15°</button><input type="number" step="5" data-lp="ang" value="${esc(num(e.ang))}" aria-label="Giro en grados" style="width:80px">°<button class="btn sm" data-turn="15" title="Girar a la derecha">⟳ 15°</button><button class="btn sm ghost" data-turn="0">Recto</button></div></div>
     ${e.t==='screen'?`<p class="small" style="margin:8px 0 0"><b>${fmtN(b.w)} × ${fmtN(b.h)} m</b> · ${fmtN(b.w*b.h)} m²</p>`:''}
-    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>`}
+    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>
+    <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:600">Repetir en grilla (techos, filas)</summary><div class="grid" style="margin-top:8px"><label class="f">A lo ancho<input type="number" min="1" step="1" id="repx" value="4"></label><label class="f">Hacia atrás<input type="number" min="1" step="1" id="repz" value="1"></label><label class="f">Separación (m)<input type="number" min="0" step=".05" id="repg" value=".5"></label></div><button class="btn sm" id="repgo" style="margin-top:8px">Repetir</button><p class="muted small" style="margin:6px 0 0">Crea copias a la derecha y hacia atrás de este elemento.</p></details>`}
   app.innerHTML=`<div class="edbar"><button class="btn" id="layback">← ${S.backTo?'Volver al presupuesto':S.backToSal?'Volver al salón':'Armados'}</button><button class="btn sm" id="laysave">Guardar</button><span class="saved" id="lsaved">Guardado</span><span class="sp"></span>
     <button class="btn sm" id="laydup">Duplicar</button><button class="btn sm x" id="laydel">Eliminar</button><button class="btn sm" id="laypdf">PDF de planos</button><button class="btn sm" id="layglb" title="Para abrir en Blender">Exportar 3D (.glb)</button><button class="btn pri" id="toquote">Pasar a presupuesto</button></div>
   <div class="dz"><div><div class="tools">
      <button class="btn sm" data-add="screen">+ Pantalla</button><button class="btn sm" data-add="stage">+ Escenario</button><button class="btn sm" data-add="booth">+ Cabina DJ</button>
      <button class="btn sm" data-add="light:beam">+ Beam</button><button class="btn sm" data-add="light:mstrobe">+ Cabezal strobo</button><button class="btn sm" data-add="light:strobe">+ Strobo</button><button class="btn sm" data-add="light:spot">+ Spot</button>
      <button class="btn sm" data-add="tower">+ Torre Layher</button><button class="btn sm" data-add="truss">+ Truss</button><button class="btn sm" data-add="person">+ Persona</button></div>
+    <div class="tools"><span class="muted small" style="align-self:center">Formas:</span>${Object.entries(SHAPES).map(([k,l])=>`<button class="btn sm" data-add="shape:${k}">+ ${l.split(' /')[0]}</button>`).join('')}</div>
     <div class="vtabs">${[['front','Frente'],['top','Planta'],['side','Costado'],['3d','3D']].map(([k,l])=>`<button class="${(S.lview||'front')===k?'on':''}" data-lview="${k}">${l}</button>`).join('')}${S.lview==='3d'?'<span class="muted small">Arrastrá para girar · rueda o pellizco para acercar</span>':''}</div>
     <div class="cv" id="cv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del armado<input data-lk="name" value="${esc(L.name||'')}"></label>
@@ -428,12 +471,14 @@ function sumHTML(L){const r=layoutSum(L);return `<h3>Resumen</h3>${r.screens.map
      ${r.screens.length>1?`<div class="sumrow"><span>Total pantalla</span><b>${fmtN(r.m2)} m²</b></div>`:''}
      ${r.stages.map(s=>`<div class="sumrow"><span>Escenario ${fmtN(s.w)}×${fmtN(s.d)} h ${fmtN(s.h)}</span><b>${fmtN(s.m2)} m²</b></div>`).join('')}
      ${Object.entries(r.lights).map(([k,c])=>`<div class="sumrow"><span>${esc(KINDS[k]?.[0]||k)}</span><b>${c}</b></div>`).join('')}
+     ${Object.entries(r.shapes).map(([k,c])=>`<div class="sumrow"><span>${esc(k.split(' /')[0])}</span><b>${c}</b></div>`).join('')}
      ${r.trussM?`<div class="sumrow"><span>Truss</span><b>${fmtN(r.trussM)} m</b></div>`:''}${r.towers?`<div class="sumrow"><span>Torres Layher</span><b>${r.towers}</b></div>`:''}${r.booths?`<div class="sumrow"><span>Cabina DJ</span><b>${r.booths}</b></div>`:''}
      ${!L.els.length?'<p class="muted small">Vacío.</p>':''}${stockCheckHTML(L)}`}
 function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(!cv||!S.lay)return;if(S.lview==='3d'){clearTimeout(S.d3t);S.d3t=setTimeout(draw3D,60);return}cv.innerHTML=layoutSVG(S.lay,{sel:S.laySel,edit:true,view:S.lview||'front'})}
 function layTouch(full){S.lay.updatedAt=Date.now();const s=$('#lsaved');if(s)s.textContent='Guardando…';clearTimeout(laySaveT);const L=S.lay;
   laySaveT=setTimeout(async()=>{if(await put('layouts',L)){const s=$('#lsaved');if(s)s.textContent='Guardado'}},700);if(full)renderDesigner();else drawCanvas()}
 function addEl(spec){const L=S.lay,[t,kind]=spec.split(':'),W=num(L.w)||12;let e={id:uid(),t,x:W/2-1,y:0,z:0,ang:0};
+  if(t==='shape'){const D=SDEF[kind]||SDEF.box;Object.assign(e,{shape:kind,axis:'y',w:D.w,h:D.h,d:D.d,y:D.y||0,x:W/2-D.w/2,z:1,color:kind==='sphere'?'#e2e8f0':'#a1a1aa',finish:kind==='sphere'?'espejado':'mate'})}
   if(t==='screen')Object.assign(e,{w:3,h:2,y:1,x:W/2-1.5,z:2});else if(t==='stage')Object.assign(e,{w:3,h:.5,d:2.4});else if(t==='booth')Object.assign(e,{w:1.5,h:1.1,x:W/2-.75});
   else if(t==='light')Object.assign(e,{kind,x:W/2-.2});else if(t==='tower')Object.assign(e,{w:2.5,h:4});else if(t==='truss')Object.assign(e,{w:6,h:.3,y:4.5,x:W/2-3});else if(t==='person')e.x=.5;
   L.els.push(e);S.laySel=e.id;layTouch(true)}
@@ -566,7 +611,7 @@ function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
   else if(k==='pl'){const pl=Sa.places.find(x=>x.id===id),L=pl&&S.layouts.find(l=>l.id===pl.layoutId);
     if(pl&&isPiece(L)){const e=L.els[0],pe=(f,l,step='.25',min='0')=>`<label class="f">${l}<input type="number" step="${step}" min="${min}" data-pe="${esc(L.id)}:${f}" value="${esc(num(e[f]))}"></label>`;
       det=`<h3>${esc(TNAME[e.t])}</h3><div class="grid"><label class="f" style="grid-column:1/-1">Nombre<input data-pn="${esc(L.id)}" value="${esc(L.name||'')}"></label>`+
-        (e.t==='screen'?pe('w','Ancho (m)','.5','.5')+pe('h','Alto (m)','.5','.5')+pe('y','Altura desde el piso (m)','.05'):e.t==='truss'?pe('w','Largo (m)')+pe('y','Altura (m)','.05'):pe('w','Ancho (m)')+pe('d','Fondo (m)')+pe('h','Alto (m)','.05'))+
+        (e.t==='shape'?shapeFields(e,f=>`data-pe="${esc(L.id)}:${f}"`)+pe('y','Altura desde el piso (m)','.05'):e.t==='screen'?pe('w','Ancho (m)','.5','.5')+pe('h','Alto (m)','.5','.5')+pe('y','Altura desde el piso (m)','.05'):e.t==='truss'?pe('w','Largo (m)')+pe('y','Altura (m)','.05'):pe('w','Ancho (m)')+pe('d','Fondo (m)')+pe('h','Alto (m)','.05'))+
         ni('pl',pl,'x','Posición X (m)')+ni('pl',pl,'y','Posición Y (m)')+`</div><p class="small" style="margin:8px 0 0">${e.t==='screen'?`<b>${fmtN(num(e.w)*num(e.h))} m²</b>`:e.t==='stage'?`<b>${fmtN(num(e.w)*num(e.d))} m²</b>`:''}</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-srot="${esc(pl.id)}:-90">⟲ 90°</button><button class="btn sm" data-srot="${esc(pl.id)}:90">⟳ 90°</button>${lockB('pl',pl)}<button class="btn sm" data-openlay="${esc(L.id)}">Abrir en el diseñador</button><button class="btn sm x" data-sdel="pl:${esc(pl.id)}">Eliminar pieza</button></div>`}
     else if(pl)det=`<h3>${esc(L?.name||'Armado')}</h3><p class="muted small" style="margin:0 0 8px">El texto "frente" marca hacia dónde mira el público.</p><div class="grid">${ni('pl',pl,'x','Posición X (m)')}${ni('pl',pl,'y','Posición Y (m)')}</div>
@@ -575,7 +620,7 @@ function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
     <button class="btn sm" id="saldup">Duplicar</button><button class="btn sm x" id="saldel">Eliminar</button><button class="btn sm" id="salpdf">PDF del salón</button><button class="btn pri" id="salglb">Exportar 3D (.glb)</button></div>
   <div class="dz"><div><div class="tools"><select id="addpl" style="width:auto;min-width:220px"><option value="">+ Ubicar un armado…</option>${[...S.layouts].filter(L=>!L.fromSalon).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(L=>`<option value="${esc(L.id)}">${esc(L.name||'Armado')}${L.client?' · '+esc(L.client):''}</option>`).join('')}</select><button class="btn sm" id="salnewlay">+ Armado nuevo acá</button>
       <label class="ck" style="margin-left:6px"><input type="checkbox" id="walls" ${S.salWalls?'checked':''}> Editar paredes y fijos</label>
-      </div><div class="tools"><button class="btn sm" data-piece="stage">+ Escenario</button><button class="btn sm" data-piece="screen">+ Pantalla</button><button class="btn sm" data-piece="booth">+ Cabina DJ</button><button class="btn sm" data-piece="tower">+ Torre Layher</button><button class="btn sm" data-piece="truss">+ Truss</button></div><div class="tools"><button class="btn sm" data-sfurn="mesa_r">+ Mesa redonda</button><button class="btn sm" data-sfurn="mesa_c">+ Mesa cuadrada</button><button class="btn sm" data-sfurn="tablon">+ Tablón</button><button class="btn sm" data-sfurn="living">+ Living</button><button class="btn sm" data-sfurn="pista">+ Piso metalizado</button><button class="btn sm" data-sfurn="techo">+ Techo espejado</button>
+      </div><div class="tools"><button class="btn sm" data-piece="stage">+ Escenario</button><button class="btn sm" data-piece="screen">+ Pantalla</button><button class="btn sm" data-piece="booth">+ Cabina DJ</button><button class="btn sm" data-piece="tower">+ Torre Layher</button><button class="btn sm" data-piece="truss">+ Truss</button><button class="btn sm" data-piece="shape">+ Forma</button></div><div class="tools"><button class="btn sm" data-sfurn="mesa_r">+ Mesa redonda</button><button class="btn sm" data-sfurn="mesa_c">+ Mesa cuadrada</button><button class="btn sm" data-sfurn="tablon">+ Tablón</button><button class="btn sm" data-sfurn="living">+ Living</button><button class="btn sm" data-sfurn="pista">+ Piso metalizado</button><button class="btn sm" data-sfurn="techo">+ Techo espejado</button>
       ${S.salWalls?'<button class="btn sm" data-sadd="zone">+ Zona</button><button class="btn sm" data-sadd="barra">+ Barra</button><button class="btn sm" data-sadd="columna">+ Columna</button><button class="btn sm" data-sadd="puerta">+ Puerta</button><button class="btn sm" data-sadd="otro">+ Otro fijo</button>':''}</div>
     <div class="vtabs">${[['plan','Planta'],['3d','3D']].map(([k,l])=>`<button class="${(S.salView||'plan')===k?'on':''}" data-sview="${k}">${l}</button>`).join('')}${S.salView==='3d'?'<span class="muted small">Arrastrá para girar · rueda o pellizco para acercar · para mover cosas volvé a Planta</span>':''}</div>
     <div class="cv" id="scv"></div>
@@ -590,8 +635,8 @@ function buildSalonScene(Sa){const T=THREE,sc=new T.Scene();sc.name=Sa.name||'Sa
     (Sa.fixed||[]).forEach(f=>{const r=zr(f),h=num(f.h)||(f.t==='puerta'?.02:1.1),m=new T.Mesh(new T.BoxGeometry(num(f.w),h,num(f.d)),mat(f.t==='puerta'?'#b91c1c':'#78716c',f.t==='puerta'?{transparent:true,opacity:.4}:{}));m.position.set((r.x0+r.x1)/2,h/2,(r.y0+r.y1)/2);m.name=(f.name||FIXK[f.t]?.[0]||'Fijo');sc.add(m)});
     (Sa.furn||[]).forEach(f=>{const r=fp(f),cx=(r.x0+r.x1)/2,cy=(r.y0+r.y1)/2,w=num(f.w)||FURN[f.t].w,d=num(f.d)||FURN[f.t].d,n=Math.round(num(f.seats)),g=new T.Group();g.name=(f.name||FURN[f.t].n);g.position.set(cx,0,cy);
       const add=(geo,m,y)=>{const me=new T.Mesh(geo,m);me.position.y=y;me.name=g.name;g.add(me);return me};
-      if(f.t==='pista')add(new T.BoxGeometry(w,.02,d),mat('#d1d5db',{metalness:1,roughness:.2}),.01).name=`Piso metalizado ${fmtN(w)}x${fmtN(d)}`;
-      else if(f.t==='techo'){const m=add(new T.PlaneGeometry(w,d),mat('#e5e7eb',{metalness:1,roughness:.12,side:T.DoubleSide}),num(f.h)||3.5);m.rotation.x=Math.PI/2;m.name=`Techo espejado ${fmtN(w)}x${fmtN(d)} a ${fmtN(num(f.h))} m`}
+      if(f.t==='pista')add(new T.BoxGeometry(w,.02,d),mat('#d1d5db',{metalness:.7,roughness:.22}),.01).name=`Piso metalizado ${fmtN(w)}x${fmtN(d)}`;
+      else if(f.t==='techo'){const m=add(new T.PlaneGeometry(w,d),mat('#e5e7eb',{metalness:.7,roughness:.18,side:T.DoubleSide}),num(f.h)||3.5);m.rotation.x=Math.PI/2;m.name=`Techo espejado ${fmtN(w)}x${fmtN(d)} a ${fmtN(num(f.h))} m`}
       else if(f.t==='living')add(new T.BoxGeometry(w,.8,d),mat('#3b342c'),.4);
       else{if(f.t==='mesa_r')add(new T.CylinderGeometry(w/2,w/2,.75,24),mat('#e7e5e4'),.375);else add(new T.BoxGeometry(w,.75,f.t==='tablon'?d:w),mat('#e7e5e4'),.375);
         for(let i=0;i<n;i++){let px,pz;if(f.t==='mesa_r'){const a=2*Math.PI*i/n;px=(w/2+.32)*Math.cos(a);pz=(w/2+.32)*Math.sin(a)}else if(f.t==='tablon'){const per=Math.ceil(n/2),sd=i<per?0:1,j=sd?i-per:i,m=sd?n-per:per;px=-w/2+(j+.5)*w/m;pz=sd?d/2+.32:-d/2-.32}else{const per=Math.ceil(n/4),sd=Math.floor(i/per),t=((i%per)+.5)/per-.5;[px,pz]=[[t*w,-w/2-.32],[w/2+.32,t*w],[-t*w,w/2+.32],[-w/2-.32,-t*w]][sd%4]}
@@ -617,10 +662,10 @@ async function drawSalon3D(){const cv=$('#scv');if(!cv)return;
   V3S.r.setSize(w,h);V3S.cam.aspect=w/h;V3S.cam.updateProjectionMatrix();if(V3S.r.domElement.parentNode!==cv){cv.innerHTML='';cv.appendChild(V3S.r.domElement)}V3S.r.render(sc,V3S.cam)}
 
 /* piezas sueltas: armados de un solo elemento creados desde el salón (L.fromSalon) */
-const PIECES={stage:{w:3,h:.6,d:2.4},screen:{w:3,h:2,d:.15,y:1},booth:{w:1.5,h:1.1,d:.7},tower:{w:2.5,h:4,d:2},truss:{w:6,h:.3,d:.3,y:4}};
+const PIECES={shape:{w:1,h:1,d:1},stage:{w:3,h:.6,d:2.4},screen:{w:3,h:2,d:.15,y:1},booth:{w:1.5,h:1.1,d:.7},tower:{w:2.5,h:4,d:2},truss:{w:6,h:.3,d:.3,y:4}};
 const isPiece=L=>!!(L&&L.fromSalon&&(L.els||[]).length===1);
 function fitPiece(L){const e=L.els[0],b=box(e);e.x=0;e.z=0;L.w=b.w;L.dep=b.d;L.h=Math.max(3,num(e.y)+b.h+.5)}
-async function newPiece(t){const Sa=S.sal,D=PIECES[t],e={id:uid(),t,x:0,z:0,y:D.y||0,w:D.w,h:D.h,d:D.d,ang:0};
+async function newPiece(t){const Sa=S.sal,D=PIECES[t],e={id:uid(),t,x:0,z:0,y:D.y||0,w:D.w,h:D.h,d:D.d,ang:0};if(t==='shape')Object.assign(e,{shape:'box',axis:'y',color:'#a1a1aa',finish:'mate'});
   const L={id:uid(),name:TNAME[t],client:'',brandId:Sa.brandId||'',notes:'',template:false,fromSalon:Sa.id,els:[e],createdAt:Date.now(),updatedAt:Date.now()};fitPiece(L);
   await put('layouts',L);S.layouts=[...S.layouts.filter(x=>x.id!==L.id),L];
   const z=Sa.zones[0]||{x:0,y:0,w:10,d:10},pid=uid();Sa.places.push({id:pid,layoutId:L.id,x:+(num(z.x)+num(z.w)/2-L.w/2).toFixed(2),y:+(num(z.y)+num(z.d)/2+L.dep/2).toFixed(2),rot:0});
@@ -888,6 +933,9 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='layback'){clearTimeout(laySaveT);await put('layouts',S.lay);const L0=S.lay;S.layouts=[...S.layouts.filter(x=>x.id!==L0.id),L0];S.lay=null;const b=S.backTo,bs=S.backToSal;S.backTo=null;S.backToSal=null;
     if(b){openQuote(b);location.hash='#presupuestos'}else if(bs){openSalon(bs);location.hash='#salones'}render();return}
   if(d.add){addEl(d.add);return}
+  if(t.id==='repgo'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;const nx=Math.max(1,Math.min(40,Math.round(num($('#repx').value)))),nz=Math.max(1,Math.min(40,Math.round(num($('#repz').value)))),g=num($('#repg').value),b=box(el);let n=0;
+    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){if(!i&&!j)continue;const c=clone(el);c.id=uid();c.x=+(num(el.x)+i*(b.w+g)).toFixed(2);c.z=+(num(el.z)+j*(b.d+g)).toFixed(2);S.lay.els.push(c);n++}
+    layTouch(true);toast(`${n} copia${n!==1?'s':''} agregada${n!==1?'s':''}`);return}
   if(t.id==='dupel'){const el=S.lay.els.find(x=>x.id===S.laySel);if(el){const n=clone(el);n.id=uid();n.x=num(n.x)+box(el).w+.25;S.lay.els.push(n);S.laySel=n.id;layTouch(true)}return}
   if(t.id==='delel'){S.lay.els=S.lay.els.filter(x=>x.id!==S.laySel);S.laySel=null;layTouch(true);return}
   if(t.id==='laydup'){clearTimeout(laySaveT);await put('layouts',S.lay);S.lay=newLayout(S.lay);await put('layouts',S.lay);render();toast('Copia creada');return}
@@ -923,10 +971,12 @@ app.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(t.id==='iq'){S.iq=t.value;renderCatalog();const n=$('#iq');n.focus();n.setSelectionRange(n.value.length,n.value.length);return}
   if(d.p&&S.cur&&t.tagName!=='SELECT'&&t.type!=='checkbox'){setP(S.cur,d.p,t.value);touch(false);return}
   if(t.id==='lq'){S.lq=t.value;renderLayouts();const n=$('#lq');n.focus();n.setSelectionRange(n.value.length,n.value.length);return}
-  if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;el[d.lp]=d.lp==='label'?t.value:num(t.value);layTouch(false);return}
+  if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;if(d.lp==='label'||d.lp==='color')el[d.lp]=t.value;else if(el.t==='shape'&&(d.lp==='diam'||d.lp==='len'))shapeSet(el,d.lp,num(t.value));else el[d.lp]=num(t.value);layTouch(false);return}
   if(d.so&&S.sal){const[k,id,f]=d.so.split(':');const o=(k==='zone'?S.sal.zones:k==='fixed'?S.sal.fixed:k==='furn'?S.sal.furn:S.sal.places).find(x=>x.id===id);if(!o)return;o[f]=f==='name'?t.value:num(t.value);salTouch(false);return}
   if(d.sk&&S.sal&&t.tagName!=='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
-  if(d.pe&&S.sal){const[lid,f]=d.pe.split(':'),L=S.layouts.find(l=>l.id===lid);if(!L)return;const e=L.els[0],v=num(t.value);if(e.t==='screen'&&(f==='w'||f==='h')&&v<.5)return;e[f]=v;pieceTouch(L);return}
+  if(d.pe&&S.sal){const[lid,f]=d.pe.split(':'),L=S.layouts.find(l=>l.id===lid);if(!L)return;const e=L.els[0],v=num(t.value);
+    if(f==='label'||f==='color'){e[f]=t.value;pieceTouch(L);return}if(t.tagName==='SELECT'){const pd=shapeDims(e);e[f]=t.value;if(f==='shape'||f==='axis')shapeNorm(e,pd);pieceTouch(L);renderSalon();return}
+    if(e.t==='screen'&&(f==='w'||f==='h')&&v<.5)return;if(e.t==='shape'&&(f==='diam'||f==='len'))shapeSet(e,f,v);else e[f]=v;pieceTouch(L);return}
   if(d.pn&&S.sal){const L=S.layouts.find(l=>l.id===d.pn);if(L){L.name=t.value;pieceTouch(L)}return}
   if(d.lk&&S.lay&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.lay[d.lk]=d.lk==='w'||d.lk==='h'||d.lk==='dep'?Math.max(2,num(t.value)):t.value;layTouch(false);return}});
 app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
@@ -942,7 +992,7 @@ app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   if(d.addto&&t.value){const it=S.items.find(i=>i.id===t.value);if(it){getP(S.cur,d.addto).push(itemToLine(it));touch(true)}return}
   if(d.p&&S.cur&&(t.tagName==='SELECT'||t.type==='checkbox')){const v=t.type==='checkbox'?t.checked:t.value;setP(S.cur,d.p,v);
     if(d.p==='brandId'&&!S.cur.conditions)S.cur.conditions=brandOf(v).conditions||'';touch(/adj$|currency|itemPhotos/.test(d.p));return}
-  if(d.lp&&S.lay){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(t.tagName==='SELECT'){el[d.lp]=t.value;layTouch(true)}else if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')){el[d.lp]=half(t.value);if(String(el[d.lp])!==t.value)t.value=el[d.lp];layTouch(false)}return}
+  if(d.lp&&S.lay){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(t.tagName==='SELECT'){const pd=el.t==='shape'?shapeDims(el):null;el[d.lp]=t.value;if(el.t==='shape'&&(d.lp==='shape'||d.lp==='axis'))shapeNorm(el,pd);layTouch(true)}else if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')){el[d.lp]=half(t.value);if(String(el[d.lp])!==t.value)t.value=el[d.lp];layTouch(false)}return}
   if(d.lk&&S.lay){if(t.type==='checkbox')S.lay[d.lk]=t.checked;else if(t.tagName==='SELECT')S.lay[d.lk]=t.value;else return;layTouch(false);return}
   if(d.it){const it=S.items.find(i=>i.id===d.it);if(!it)return;it[d.k]=d.n!==undefined?num(t.value):t.value;await put('items',it);return}
   if(d.rate!==undefined){S.settings.rate=num(t.value);put('settings',{id:'main',...S.settings});return}
