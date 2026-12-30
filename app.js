@@ -16,7 +16,7 @@ const VIEWS=['presupuestos','armados','salones','catalogo','stock','fotos','marc
 const S={items:[],photos:[],brands:[],quotes:[],layouts:[],salones:[],subs:[],stab:'disp',sd0:'',sd1:'',sal:null,salSel:null,salWalls:false,members:[],settings:{rate:1200},cur:null,editing:null,lay:null,laySel:null,backTo:null,pf:'Todas',q:'',iq:''};
 let sb=null,user=null,saveT=null,laySaveT=null,pvT=null,started=false;
 /* selección múltiple: laySel/salSel es el principal; layMore/salMore los demás. Asignar laySel/salSel a mano limpia el resto. */
-S.layMore=[];S.salMore=[];S.layMulti=false;
+S.layMore=[];S.salMore=[];S.layMulti=false;S.layHide=new Set();S.salHide=new Set();
 for(const[k,m]of[['laySel','layMore'],['salSel','salMore']]){let v=S[k];delete S[k];Object.defineProperty(S,k,{get:()=>v,set:x=>{v=x;S[m]=[]},enumerable:true})}
 function setMulti(k,m,ids){ids=[...new Set(ids.filter(Boolean))];S[k]=ids[0]||null;S[m]=ids.slice(1)}
 const isSel=(s,id)=>s instanceof Set?s.has(id):s===id;
@@ -506,7 +506,7 @@ function renderLayouts(){const f=(S.lq||'').toLowerCase();
 function newLayout(base){const L=base?clone(base):{w:12,h:6,dep:6,els:[],notes:'',client:''};L.id=uid();L.name=base?(base.name+(base.template?'':' (copia)')):'Nuevo armado';L.template=false;L.createdAt=L.updatedAt=Date.now();
   if(!L.brandId)L.brandId=S.brands[0]?.id||'';
   if(!base)L.els=[{id:uid(),t:'stage',x:3,y:0,z:0,w:6,h:.6,d:3},{id:uid(),t:'screen',x:3.5,y:.6,z:2.6,w:5,h:3},{id:uid(),t:'person',x:1,y:0,z:0}];return L}
-function openLayout(id){const L=S.layouts.find(l=>l.id===id);if(!L)return;S.lay=clone(L);S.lay.els??=[];S.lay.els.forEach(normEl);S.laySel=null;
+function openLayout(id){const L=S.layouts.find(l=>l.id===id);if(!L)return;S.lay=clone(L);S.lay.els??=[];S.lay.els.forEach(normEl);S.laySel=null;S.layHide=new Set();
   const W=num(S.lay.w)||12,H=num(S.lay.h)||6,D=num(S.lay.dep)||6;let n=0;/* elementos que un arrastre mandó lejos: vuelven adentro del espacio */
   S.lay.els.forEach(e=>{const b=box(e);if(num(e.x)>W+3){e.x=+Math.max(0,W-b.w).toFixed(2);n++}if(num(e.y)>H+3){e.y=+Math.max(0,H-b.h).toFixed(2);n++}if(num(e.z)>D+3){e.z=+Math.max(0,D-b.d).toFixed(2);n++}});
   if(n){toast('Traje de vuelta elementos que habían quedado fuera del espacio');layTouch(false)}}
@@ -565,7 +565,7 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
       <label class="f">Ancho del espacio (m)<input type="number" min="2" step="1" data-lk="w" value="${esc(L.w)}"></label><label class="f">Alto del espacio (m)<input type="number" min="2" step="1" data-lk="h" value="${esc(L.h)}"></label><label class="f">Fondo del espacio (m)<input type="number" min="2" step="1" data-lk="dep" value="${esc(num(L.dep)||6)}"></label>
       <label class="f">Nota para el cliente (opcional)<input data-lk="notes" value="${esc(L.notes||'')}"></label></div>
       <label class="ck" style="margin-top:8px"><input type="checkbox" data-lk="template" ${L.template?'checked':''}> Pack predeterminado (aparece primero para reusar)</label></div></div>
-   <div class="side"><div class="card sec" id="props">${props}</div>
+   <div class="side"><div class="card sec" id="props">${props}</div><div class="card sec" id="lels">${layListHTML(L)}</div>
     <div class="card sec" id="lsum">${sumHTML(L)}</div></div></div>`;
   drawCanvas()}
 function sumHTML(L){const r=layoutSum(L);return `<h3>Resumen</h3>${r.screens.map(s=>`<div class="sumrow"><span>${esc(s.label||'Pantalla')} ${fmtN(s.w)}×${fmtN(s.h)}</span><b>${fmtN(s.m2)} m²</b></div>`).join('')}
@@ -577,7 +577,7 @@ function sumHTML(L){const r=layoutSum(L);return `<h3>Resumen</h3>${r.screens.map
      ${Object.entries(r.spk).map(([k,c])=>`<div class="sumrow"><span>${esc(SPK[k][0])}${k==='v10'?' (módulos)':''}</span><b>${c}</b></div>`).join('')}${r.masks?`<div class="sumrow"><span>Máscaras / formas planas</span><b>${r.masks}</b></div>`:''}
      ${r.trussM?`<div class="sumrow"><span>Truss</span><b>${fmtN(r.trussM)} m</b></div>`:''}${r.towers?`<div class="sumrow"><span>Torres Layher</span><b>${r.towers}</b></div>`:''}${r.booths?`<div class="sumrow"><span>Cabina DJ</span><b>${r.booths}</b></div>`:''}
      ${!L.els.length?'<p class="muted small">Vacío.</p>':''}${stockCheckHTML(L)}`}
-function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(!cv||!S.lay)return;if(S.lview==='3d'){clearTimeout(S.d3t);S.d3t=setTimeout(draw3D,60);return}cv.innerHTML=layoutSVG(S.lay,{sel:new Set(layIds()),edit:true,view:S.lview||'front'})}
+function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(!cv||!S.lay)return;if(S.lview==='3d'){clearTimeout(S.d3t);S.d3t=setTimeout(draw3D,60);return}cv.innerHTML=layoutSVG(S.layHide.size?{...S.lay,els:S.lay.els.filter(e=>!S.layHide.has(e.id))}:S.lay,{sel:new Set(layIds()),edit:true,view:S.lview||'front'})}
 function layTouch(full){S.lay.updatedAt=Date.now();const s=$('#lsaved');if(s)s.textContent='Guardando…';clearTimeout(laySaveT);const L=S.lay;
   laySaveT=setTimeout(async()=>{if(await put('layouts',L)){const s=$('#lsaved');if(s)s.textContent='Guardado'}},700);if(full)renderDesigner();else drawCanvas()}
 function addEl(spec){const L=S.lay,[t,kind]=spec.split(':'),W=num(L.w)||12;let e={id:uid(),t,x:W/2-1,y:0,z:0,ang:0};
@@ -615,6 +615,14 @@ function multiOp(op,v){const els=layEls();if(!els.length)return;const ex=els.map
   else if(op==='dup'){const off=+(X1-X0+.25).toFixed(2),n=els.map(e=>{const c=clone(e);c.id=uid();c.x=+(num(e.x)+off).toFixed(2);return c});S.lay.els.push(...n);setMulti('laySel','layMore',n.map(c=>c.id));toast(n.length+' copias a la derecha')}
   else if(op==='del'){const ids=new Set(els.map(e=>e.id));S.lay.els=S.lay.els.filter(x=>!ids.has(x.id));S.laySel=null;toast(ids.size+' elementos eliminados')}
   layTouch(true)}
+function elName(e){return e.label||(e.t==='light'?(KINDS[e.kind]?.[0]||'Luz'):e.t==='shape'?SHAPES[e.shape||'box'].split(' /')[0]:e.t==='table'?TABLES[e.kind]:e.t==='speaker'?(SPK[e.kind]||SPK.k12)[0]:e.t==='mask'?'Máscara '+(MASKS[e.shape||'circle']||'').toLowerCase():TNAME[e.t]||e.t)}
+function elInfo(e){const b=box(e);if(e.t==='light'||e.t==='person')return `x ${fmtN(num(e.x))} · alt ${fmtN(num(e.y))}`;if(e.t==='speaker'&&e.kind==='v10')return `${Math.round(num(e.n)||4)} módulos · alt ${fmtN(num(e.y))}`;
+  return `${fmtN(b.w)} × ${fmtN(b.h)}${e.t==='stage'||e.t==='table'?' × '+fmtN(b.d):''} m${num(e.y)?' · alt '+fmtN(num(e.y)):''}`}
+const EYE=(off)=>off?'🙈':'👁';
+function layListHTML(L){const sel=new Set(layIds()),els=[...L.els].sort((a,b)=>(ORDER[a.t]??9)-(ORDER[b.t]??9)||elName(a).localeCompare(elName(b)));
+  return `<h3 style="display:flex;align-items:center;gap:8px">Elementos <span class="muted small" style="font-weight:500">${L.els.length}</span>${S.layHide.size?`<button class="btn sm ghost" id="lshowall" style="margin-left:auto">Mostrar todo (${S.layHide.size} ocultos)</button>`:''}</h3>
+  <p class="muted small" style="margin:0 0 6px">Tocá uno para editarlo, con Shift o Ctrl sumás varios. El ojo oculta en el dibujo lo que está encima (no lo borra).</p>
+  <div class="elist">${els.map(e=>`<div class="erow ${sel.has(e.id)?'on':''} ${S.layHide.has(e.id)?'off':''}"><button class="ename" data-lpick="${esc(e.id)}"><b>${esc(elName(e))}</b><span>${esc(elInfo(e))}</span></button><button class="eeye" data-lhide="${esc(e.id)}" title="${S.layHide.has(e.id)?'Mostrar':'Ocultar en el dibujo'}">${EYE(S.layHide.has(e.id))}</button></div>`).join('')||'<p class="muted small">Vacío.</p>'}</div>`}
 function yawSel(d){if(layIds().length>1)return multiOp('yaw',d);const el=S.lay?.els.find(x=>x.id===S.laySel);if(!el)return;let v=((num(el.yaw)+d)%360+360)%360;if(v>180)v-=360;el.yaw=v;layTouch(true)}
 function turnSel(d){if(layIds().length>1)return multiOp('turn',d);const el=S.lay?.els.find(x=>x.id===S.laySel);if(!el)return;el.ang=d===0?0:((num(el.ang)+d)%360+360)%360;if(el.ang>180)el.ang-=360;layTouch(true)}
 const snap=(v,s)=>Math.round(v/s)*s;
@@ -739,7 +747,7 @@ function salonSVG(Sa,{sel=null,edit=false,fit=null,warn=null}={}){const B=salBou
 function renderSalones(){app.innerHTML=`<div class="hrow"><div><h2>Salones</h2><p>Plantas a escala de los salones. Ubicá tus armados adentro y la web avisa si algo pasa el techo, se sale de las paredes o choca con la barra, una columna o una puerta.</p></div><button class="btn pri" id="newsal">+ Nuevo salón</button></div>
   ${S.salones.length?`<div class="lcards">${[...S.salones].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(Sa=>{const w=salonChecks(Sa).length;return `<button class="card lcard" data-opensal="${esc(Sa.id)}"><div class="mini">${salonSVG(Sa)}</div><span class="t">${esc(Sa.name||'Salón')}</span><span class="m">${(Sa.places||[]).length} armado${(Sa.places||[]).length===1?'':'s'} ubicado${(Sa.places||[]).length===1?'':'s'}${w?` · <b style="color:var(--bad)">${w} aviso${w>1?'s':''}</b>`:''}</span></button>`}).join('')}</div>`:'<div class="empty">Todavía no hay salones.</div>'}`}
 function newSalon(){return{id:uid(),name:'Nuevo salón',notes:'',brandId:S.brands[0]?.id||'',zones:[{id:uid(),name:'Salón',x:0,y:0,w:20,d:12,h:4}],fixed:[],places:[],furn:[],createdAt:Date.now(),updatedAt:Date.now()}}
-function openSalon(id){const s=salOf(id);if(!s)return;S.sal=clone(s);S.sal.zones??=[];S.sal.fixed??=[];S.sal.places??=[];S.sal.furn??=[];S.salSel=null}
+function openSalon(id){const s=salOf(id);if(!s)return;S.sal=clone(s);S.sal.zones??=[];S.sal.fixed??=[];S.sal.places??=[];S.sal.furn??=[];S.salSel=null;S.salHide=new Set()}
 function salTouch(full){S.sal.updatedAt=Date.now();const s=$('#ssaved');if(s)s.textContent='Guardando…';clearTimeout(S.salT);const Sa=S.sal;
   S.salT=setTimeout(async()=>{if(await put('salones',Sa)){const s=$('#ssaved');if(s)s.textContent='Guardado'}},700);if(full)renderSalon();else drawSalon()}
 function salSumHTML(Sa){const f=Sa.furn||[],tabs=f.filter(isTable),seats=tabs.reduce((a,t)=>a+Math.round(num(t.seats)),0),by={};tabs.forEach(t=>{const k=FURN[t.t].n;by[k]=(by[k]||0)+1});
@@ -747,7 +755,7 @@ function salSumHTML(Sa){const f=Sa.furn||[],tabs=f.filter(isTable),seats=tabs.re
   if(!f.length)return '<h3>Mobiliario</h3><p class="muted small" style="margin:0">Sumá mesas, living, piso metalizado o techo espejado para medir cómo queda el espacio.</p>';
   return `<h3>Mobiliario</h3>${Object.entries(by).map(([k,n])=>`<div class="sumrow"><span>${esc(k)}</span><b>${n}</b></div>`).join('')}${tabs.length?`<div class="sumrow"><span>Lugares sentados</span><b>${seats}</b></div>`:''}
    ${pi.map(p=>`<div class="sumrow"><span>${esc(p.name||'Piso metalizado')} ${fmtN(num(p.w))}×${fmtN(num(p.d))}</span><b>${fmtN(fpArea(p))} m²</b></div>`).join('')}${te.map(p=>`<div class="sumrow"><span>${esc(p.name||'Techo espejado')} ${fmtN(num(p.w))}×${fmtN(num(p.d))}</span><b>${fmtN(fpArea(p))} m²</b></div>`).join('')}`}
-function drawSalon(){const ss=$('#ssum');if(ss&&S.sal)ss.innerHTML=salSumHTML(S.sal);const w=salonChecks(S.sal),cv=$('#scv');if(cv){if(S.salView==='3d'){clearTimeout(S.s3t);S.s3t=setTimeout(drawSalon3D,80)}else cv.innerHTML=salonSVG(S.sal,{sel:new Set(salIds()),edit:true,warn:w})}
+function drawSalon(){const ss=$('#ssum');if(ss&&S.sal)ss.innerHTML=salSumHTML(S.sal);const w=salonChecks(S.sal),cv=$('#scv');if(cv){if(S.salView==='3d'){clearTimeout(S.s3t);S.s3t=setTimeout(drawSalon3D,80)}else{const hid=S.salHide,Sv=hid.size?{...S.sal,furn:S.sal.furn.filter(o=>!hid.has('furn:'+o.id)),places:S.sal.places.filter(o=>!hid.has('pl:'+o.id)),fixed:S.sal.fixed.filter(o=>!hid.has('fixed:'+o.id))}:S.sal;cv.innerHTML=salonSVG(Sv,{sel:new Set(salIds()),edit:true,warn:w})}}
   const wl=$('#swarn');if(wl)wl.innerHTML=w.length?`<h3 style="color:var(--bad)">${w.length} aviso${w.length>1?'s':''}</h3>${w.map(x=>`<div class="sumrow"><span>${esc(x.msg)}</span></div>`).join('')}`:`<h3 style="color:var(--ok)">Todo entra</h3><p class="muted small" style="margin:0">${(S.sal.places||[]).length?'Nada pasa el techo, se sale de las paredes ni choca con fijos, puertas o mesas.':'Agregá un armado o mesas para controlarlos.'}</p>`}
 const SKEY={zone:'zones',fixed:'fixed',pl:'places',furn:'furn'};
 const salIds=()=>S.sal&&S.salSel?[...new Set([S.salSel,...S.salMore])].filter(sid=>salObj(sid)):[];
@@ -771,6 +779,14 @@ async function salMultiOp(op,v){const ids=salIds();if(!ids.length)return;
   if(op==='dx'||op==='dy'){const a=op==='dx'?['x0','x1']:['y0','y1'],o=mv.map((sid,i)=>({sid,r:rs[i]})).sort((p,q)=>(p.r[a[0]]+p.r[a[1]])-(q.r[a[0]]+q.r[a[1]]));if(o.length<3)return toast('Elegí 3 o más para repartir');
     const lo=o[0].r[a[0]],hi=o[o.length-1].r[a[1]],tot=o.reduce((s2,q)=>s2+q.r[a[1]]-q.r[a[0]],0),gap=(hi-lo-tot)/(o.length-1);let c=lo;o.forEach(q=>{const d2=c-q.r[a[0]];op==='dx'?sh(q.sid,d2,0):sh(q.sid,0,d2);c+=q.r[a[1]]-q.r[a[0]]+gap})}
   salTouch(true)}
+function salName(sid){const[k]=sid.split(':'),o=salObj(sid);if(k==='pl'){const L=S.layouts.find(l=>l.id===o.layoutId);return[(L?.name||'Armado'),isPiece(L)?'Pieza suelta':'Armado'+(num(o.rot)?' · girado '+num(o.rot)+'°':'')]}
+  if(k==='furn')return[o.name||FURN[o.t]?.n,FURN[o.t]?.n+(isTable(o)?' · '+Math.round(num(o.seats))+' lugares':' · '+fmtN(num(o.w))+' × '+fmtN(num(o.d))+' m')];
+  if(k==='fixed')return[o.name||FIXK[o.t]?.[0]||'Fijo','Fijo · '+fmtN(num(o.w))+' × '+fmtN(num(o.d))+' m'];return[o.name||'Zona','Zona · '+fmtN(num(o.w))+' × '+fmtN(num(o.d))+' m']}
+function salListHTML(Sa){const sel=new Set(salIds()),grp=[['Armados y piezas','pl','places'],['Mobiliario','furn','furn'],['Fijos','fixed','fixed'],['Zonas','zone','zones']];
+  const row=sid=>{const[n,i]=salName(sid),o=salObj(sid);return `<div class="erow ${sel.has(sid)?'on':''} ${S.salHide.has(sid)?'off':''}"><button class="ename" data-spick="${esc(sid)}"><b>${o.locked?'🔒 ':''}${esc(n)}</b><span>${esc(i)}</span></button>${sid.startsWith('zone:')?'':`<button class="eeye" data-shide="${esc(sid)}" title="${S.salHide.has(sid)?'Mostrar':'Ocultar en el plano'}">${EYE(S.salHide.has(sid))}</button>`}</div>`};
+  return `<h3 style="display:flex;align-items:center;gap:8px">Elementos${S.salHide.size?`<button class="btn sm ghost" id="sshowall" style="margin-left:auto">Mostrar todo (${S.salHide.size} ocultos)</button>`:''}</h3>
+  <p class="muted small" style="margin:0 0 6px">Tocá uno para editarlo, con Shift o Ctrl sumás varios. El ojo oculta en el plano lo que está encima (no lo borra).</p>
+  <div class="elist">${grp.map(([t,k,key])=>(Sa[key]||[]).length?`<div class="egrp">${t}</div>`+(Sa[key]||[]).map(o=>row(k+':'+o.id)).join(''):'').join('')}</div>`}
 function salMultiHTML(ids){const Sa=S.sal,cnt={};ids.forEach(sid=>{const[k]=sid.split(':'),o=salObj(sid);const n=k==='furn'?FURN[o.t]?.n:k==='pl'?'Armado / pieza':k==='zone'?'Zona':FIXK[o.t]?.[0]||'Fijo';cnt[n]=(cnt[n]||0)+1});
   const B=(a,l)=>`<button class="btn sm" data-smop="${a}">${l}</button>`,row=(l,h)=>`<div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">${l}</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">${h}</div></div>`;
   const locked=ids.filter(sid=>salObj(sid).locked).length,seats=ids.filter(sid=>sid.startsWith('furn:')).map(salObj).filter(isTable).reduce((a,t)=>a+Math.round(num(t.seats)),0);
@@ -809,7 +825,7 @@ function renderSalon(){const Sa=S.sal,[k,id]=(S.salSel||':').split(':');
     <div class="vtabs">${[['plan','Planta'],['3d','3D']].map(([k,l])=>`<button class="${(S.salView||'plan')===k?'on':''}" data-sview="${k}">${l}</button>`).join('')}${S.salView!=='3d'?`<button id="smulti" class="${S.salMulti?'on':''}" style="margin-left:6px" title="Cada toque suma o saca">☐ Seleccionar varios</button>`:''}${S.salView==='3d'?'<button id="srec" style="margin-left:6px">🎥 Grabar recorrido</button><span class="muted small">Arrastrá para girar · rueda o pellizco para acercar · para mover cosas volvé a Planta</span>':''}</div>
     <div class="cv" id="scv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del salón<input data-sk="name" value="${esc(Sa.name||'')}"></label><label class="f">Marca del PDF<select data-sk="brandId">${S.brands.map(b=>`<option value="${esc(b.id)}" ${b.id===Sa.brandId?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><label class="f">Notas<input data-sk="notes" value="${esc(Sa.notes||'')}"></label></div></div></div>
-   <div class="side"><div class="card sec">${det}</div><div class="card sec" id="swarn"></div><div class="card sec" id="ssum"></div></div></div>`;
+   <div class="side"><div class="card sec">${det}</div><div class="card sec" id="sels">${salListHTML(Sa)}</div><div class="card sec" id="swarn"></div><div class="card sec" id="ssum"></div></div></div>`;
   drawSalon()}
 function salonPage(host,Sa){const b=brandOf(Sa.brandId);host.innerHTML='';const w=document.createElement('div');w.innerHTML=pageShell({title:Sa.name||''},b,false,'Planta del salón');const pg=w.firstElementChild;pg.classList.add('land');host.appendChild(pg);
   const names=(Sa.places||[]).map(pl=>S.layouts.find(l=>l.id===pl.layoutId)?.name).filter(Boolean);
@@ -1178,6 +1194,12 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(t.id==='layback'){clearTimeout(laySaveT);await put('layouts',S.lay);const L0=S.lay;S.layouts=[...S.layouts.filter(x=>x.id!==L0.id),L0];S.lay=null;const b=S.backTo,bs=S.backToSal;S.backTo=null;S.backToSal=null;
     if(b){openQuote(b);location.hash='#presupuestos'}else if(bs){openSalon(bs);location.hash='#salones'}render();return}
   if(d.add){if(d.add==='pa:v10')addPA();else addEl(d.add);return}
+  if(d.lpick){const id=d.lpick;if(e.shiftKey||e.ctrlKey||e.metaKey||S.layMulti){const ids=layIds();setMulti('laySel','layMore',ids.includes(id)?ids.filter(i=>i!==id):[...ids,id])}else S.laySel=id;S.layHide.delete(id);renderDesigner();return}
+  if(d.lhide){const id=d.lhide;S.layHide.has(id)?S.layHide.delete(id):S.layHide.add(id);if(S.layHide.has(id))setMulti('laySel','layMore',layIds().filter(i=>i!==id));renderDesigner();return}
+  if(t.id==='lshowall'){S.layHide.clear();renderDesigner();return}
+  if(d.spick){const id=d.spick;if(e.shiftKey||e.ctrlKey||e.metaKey||S.salMulti){const ids=salIds();setMulti('salSel','salMore',ids.includes(id)?ids.filter(i=>i!==id):[...ids,id])}else S.salSel=id;S.salHide.delete(id);renderSalon();return}
+  if(d.shide){const id=d.shide;S.salHide.has(id)?S.salHide.delete(id):S.salHide.add(id);if(S.salHide.has(id))setMulti('salSel','salMore',salIds().filter(i=>i!==id));renderSalon();return}
+  if(t.id==='sshowall'){S.salHide.clear();renderSalon();return}
   if(t.id==='mirel'){const el=S.lay.els.find(x=>x.id===S.laySel);if(el){const W=num(S.lay.w)||12,c=clone(el);c.id=uid();c.x=+(W-num(el.x)-box(el).w).toFixed(2);c.yaw=normDeg(-num(el.yaw));c.ang=normDeg(-num(el.ang));
     if(/izq/i.test(c.label||''))c.label=c.label.replace(/izquierda/i,'derecha').replace(/izq\./i,'der.');else if(/der/i.test(c.label||''))c.label=c.label.replace(/derecha/i,'izquierda').replace(/der\./i,'izq.');
     S.lay.els.push(c);S.laySel=c.id;layTouch(true)}return}

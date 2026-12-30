@@ -188,6 +188,16 @@ label.ck input{width:18px;height:18px}
 .side .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sumrow{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:4px 0;border-bottom:1px solid var(--line)}
 .sumrow b{white-space:nowrap}
+.elist{max-height:340px;overflow:auto;margin:0 -4px;padding:0 4px}
+.egrp{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:10px 0 2px}
+.erow{display:flex;align-items:stretch;gap:4px;border-radius:8px;margin:2px 0}
+.erow .ename{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:6px 8px;cursor:pointer;color:inherit;font:inherit}
+.erow .ename b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.erow .ename span{font-size:12px;color:var(--mut)}
+.erow .ename:hover{background:var(--bg)}
+.erow.on .ename{border-color:#f59e0b;background:rgba(245,158,11,.1)}
+.erow.off .ename{opacity:.45}
+.erow .eeye{background:none;border:1px solid var(--line);border-radius:8px;width:38px;cursor:pointer;font-size:15px}
 .lcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .lcard{padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left}
 .lcard:hover{border-color:var(--acc)}
