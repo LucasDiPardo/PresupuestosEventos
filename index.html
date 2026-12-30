@@ -184,6 +184,14 @@ label.ck input{width:18px;height:18px}
 .cv [data-id]{cursor:grab}
 .tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .side{display:flex;flex-direction:column;gap:12px}
+/* vista agrandada del dibujo (armados y salones) */
+.dz.big{position:fixed;inset:0;z-index:60;background:var(--bg);padding:10px 12px;overflow:auto;grid-template-columns:minmax(0,1fr) 330px;gap:12px}
+.dz.big .cv{height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center}
+.dz.big .cv svg{width:100%;height:100%}
+.dz.big>div:first-child>.tools{display:none}
+.dz.big>div:first-child>.card{display:none}
+.dz.big .side{max-height:calc(100vh - 20px);overflow:auto;position:sticky;top:0}
+@media(max-width:980px){.dz.big{grid-template-columns:minmax(0,1fr)}.dz.big .cv{height:calc(100vh - 120px)}.dz.big .side{max-height:none;position:static}}
 .side .sec h3{margin:0 0 8px;font-size:14px}
 .side .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sumrow{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:4px 0;border-bottom:1px solid var(--line)}
