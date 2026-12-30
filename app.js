@@ -259,7 +259,21 @@ function exportQuote(btn){const q=S.cur,b=brandOf(q.brandId);
 
 /* ================= ARMADOS (diseñador 2D) ================= */
 const KINDS={beam:['Cabezal Beam','#a78bfa',/beam/i],spot:['Spot','#fbbf24',/spot/i],wash:['Wash','#60a5fa',/wash/i],mstrobe:['Cabezal strobo','#e5e7eb',/cabezal strobo/i],strobe:['Strobo / barra','#f1f5f9',/^strobo/i],par:['Par LED','#f472b6',/par/i]};
-const TNAME={screen:'Pantalla LED',stage:'Escenario',light:'Luz',truss:'Truss',tower:'Torre Layher',booth:'Cabina DJ',person:'Persona (escala)',shape:'Forma',table:'Mesa'};
+const TNAME={screen:'Pantalla LED',stage:'Escenario',light:'Luz',truss:'Truss',tower:'Torre Layher',booth:'Cabina DJ',person:'Persona (escala)',shape:'Forma',table:'Mesa',speaker:'Sonido',mask:'Máscara / forma plana'};
+/* sonido: [nombre, color, regex para buscar el ítem en Precios, medidas w×h×d (m)] */
+const SPK={sub18:['Sub 18" simple','#fb923c',/sub.*18|18.*simple/i,{w:.55,h:.7,d:.75}],sub218:['Sub 18" doble','#f97316',/doble.*18|2\s*x\s*18|18.*doble/i,{w:1.1,h:.62,d:.8}],
+  v10:['Line array V10','#22d3ee',/v10/i,{w:.81,h:.29,d:.49}],k12:['Caja QSC K12','#a3e635',/k12|qsc/i,{w:.36,h:.6,d:.35}]};
+const V10H=.29;
+/* máscaras para pantallas: formas planas; con hueco tapan todo menos la forma */
+const MASKS={circle:'Círculo / óvalo',triangle:'Triángulo',diamond:'Rombo',hexagon:'Hexágono',octagon:'Octógono',star:'Estrella',arch:'Arco',cross:'Cruz',rrect:'Rectángulo redondeado'};
+function maskPts(k,w,h,n=48){const P=[],poly=(m,r0=0)=>{for(let i=0;i<m;i++){const a=r0+i*2*Math.PI/m;P.push([.5+.5*Math.sin(a),.5+.5*Math.cos(a)])}};
+  if(k==='triangle')P.push([0,0],[1,0],[.5,1]);else if(k==='diamond')P.push([.5,0],[1,.5],[.5,1],[0,.5]);
+  else if(k==='hexagon')poly(6,Math.PI/6);else if(k==='octagon')poly(8,Math.PI/8);
+  else if(k==='star'){for(let i=0;i<10;i++){const a=i*Math.PI/5,r=i%2?.2:.5;P.push([.5+r*Math.sin(a),.52+r*Math.cos(a)])}}
+  else if(k==='cross'){const t=1/3;P.push([t,0],[1-t,0],[1-t,t],[1,t],[1,1-t],[1-t,1-t],[1-t,1],[t,1],[t,1-t],[0,1-t],[0,t],[t,t])}
+  else if(k==='arch'){const r=Math.min(.5,w/2/h*1);const rr=.5,ry=Math.min(1,w/2/h);P.push([0,0],[1,0]);for(let i=0;i<=24;i++){const a=i*Math.PI/24;P.push([.5+rr*Math.cos(a),1-ry+ry*Math.sin(a)])}}
+  else if(k==='rrect'){const rx=Math.min(.25,.25*h/w),ry=Math.min(.25,.25*w/h);[[1-rx,1-ry,0],[rx,1-ry,1],[rx,ry,2],[1-rx,ry,3]].forEach(([cx,cy,q])=>{for(let i=0;i<=6;i++){const a=(q+i/6)*Math.PI/2;P.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])}})}
+  else poly(n);return P}
 /* mesas dentro de un armado (por ejemplo, mesa principal arriba de un escenario) */
 const TABLES={round:'Mesa redonda',square:'Mesa cuadrada',tablon:'Mesa principal / tablón'};
 const TDEF={round:{w:1.5,d:1.5,seats:10},square:{w:1.2,d:1.2,seats:4},tablon:{w:4,d:.8,seats:6,chairs:'back'}};
@@ -293,16 +307,18 @@ function shapeFields(e,attr){const nIn=(f,l,v,step='.05')=>`<label class="f">${l
 const half=v=>Math.max(.5,Math.round(num(v)*2)/2);
 /* pantallas viejas guardadas en módulos -> metros */
 function normEl(e){if(e.t==='screen'&&e.w==null&&e.cols!=null){e.w=e.cols*(e.rot?1:.5);e.h=e.rows*(e.rot?.5:1);delete e.cols;delete e.rows;delete e.rot}return e}
-const DDEF={screen:.15,stage:2.4,booth:.7,truss:.3,tower:2,light:.4,person:.3,shape:1,table:1.5};
+const DDEF={screen:.15,stage:2.4,booth:.7,truss:.3,tower:2,light:.4,person:.3,shape:1,table:1.5,speaker:.5,mask:.05};
 const dOf=e=>e.t==='light'||e.t==='person'?DDEF[e.t]:(num(e.d)||DDEF[e.t]||.5);
 function box(e){return{...box2(e),d:dOf(e)}}
-function box2(e){normEl(e);switch(e.t){case 'light':return e.kind==='strobe'?{w:.6,h:.22}:e.kind==='mstrobe'?{w:.6,h:.45}:{w:.4,h:.45};case 'person':return{w:.5,h:1.75};default:return{w:num(e.w)||1,h:num(e.h)||1}}}
-function layoutSum(L){const r={screens:[],m2:0,stages:[],stageM2:0,lights:{},trussM:0,towers:0,booths:0,shapes:{},tables:0,seats:0};
+function box2(e){normEl(e);switch(e.t){case 'light':return e.kind==='strobe'?{w:.6,h:.22}:e.kind==='mstrobe'?{w:.6,h:.45}:{w:.4,h:.45};case 'person':return{w:.5,h:1.75};case 'speaker':{const D=(SPK[e.kind]||SPK.k12)[3];return e.kind==='v10'?{w:D.w,h:V10H*Math.max(1,Math.round(num(e.n)||4))}:{w:D.w,h:D.h}}default:return{w:num(e.w)||1,h:num(e.h)||1}}}
+function layoutSum(L){const r={screens:[],m2:0,stages:[],stageM2:0,lights:{},trussM:0,towers:0,booths:0,shapes:{},tables:0,seats:0,spk:{},masks:0};
   for(const e of L.els||[]){const b=box(e);
     if(e.t==='screen'){const m2=b.w*b.h;r.screens.push({w:b.w,h:b.h,m2,label:e.label||''});r.m2+=m2}
     else if(e.t==='stage'){const m2=b.w*num(e.d);r.stages.push({w:b.w,d:num(e.d),h:b.h,m2});r.stageM2+=m2}
     else if(e.t==='shape'){const k=SHAPES[e.shape||'box'];r.shapes[k]=(r.shapes[k]||0)+1}
     else if(e.t==='table'){r.tables++;r.seats+=Math.round(num(e.seats))}
+    else if(e.t==='speaker'){const k=SPK[e.kind]?e.kind:'k12';r.spk[k]=(r.spk[k]||0)+(k==='v10'?Math.max(1,Math.round(num(e.n)||4)):1)}
+    else if(e.t==='mask')r.masks++;
     else if(e.t==='light')r.lights[e.kind]=(r.lights[e.kind]||0)+1;
     else if(e.t==='truss')r.trussM+=Math.max(b.w,b.h);
     else if(e.t==='tower')r.towers++;else if(e.t==='booth')r.booths++}
@@ -313,6 +329,7 @@ function sumChips(L){const r=layoutSum(L),o=[];
   r.stages.forEach(s=>o.push(`Escenario ${fmtN(s.w)} × ${fmtN(s.d)} m · h ${fmtN(s.h)} m`));
   Object.entries(r.lights).forEach(([k,n])=>o.push(`${n} × ${KINDS[k]?.[0]||k}`));
   Object.entries(r.shapes).forEach(([k,n])=>o.push(`${n} × ${k.split(' /')[0]}`));
+  Object.entries(r.spk).forEach(([k,n])=>o.push(`${n} × ${SPK[k][0]}${k==='v10'?' (módulos)':''}`));
   if(r.tables)o.push(`${r.tables} mesa${r.tables>1?'s':''} · ${r.seats} lugares`);
   if(r.trussM)o.push(`Truss ${fmtN(r.trussM)} m`);if(r.towers)o.push(`${r.towers} torre${r.towers>1?'s':''} Layher`);if(r.booths)o.push('Cabina DJ');
   return o}
@@ -359,17 +376,29 @@ function elSVG(e,selId){const b=box(e),x=num(e.x),y=-(num(e.y)+b.h),w=b.w,h=b.h,
     else if(e.shape==='cylinder')o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/><ellipse cx="${fs(x+w/2)}" cy="${fs(y)}" rx="${fs(w/2)}" ry="${fs(Math.min(.12,w*.15))}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
     else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="${col}" fill-opacity="${op}" stroke="${st}" stroke-width=".02"/>`);
     if(e.label&&w>=.8)o.push(`<text x="${fs(x+w/2)}" y="${fs(y+h/2+.07)}" font-size="${fs(Math.min(.2,w*.9/(.6*e.label.length)))}" fill="#0b0c10" text-anchor="middle">${esc(e.label)}</text>`)}
-  else if(e.t==='person'){const cx=x+w/2,by=-num(e.y);o.push(`<circle cx="${fs(cx)}" cy="${fs(by-1.6)}" r=".12" fill="#52525b"/><rect x="${fs(cx-.18)}" y="${fs(by-1.45)}" width=".36" height=".7" rx=".08" fill="#52525b"/><rect x="${fs(cx-.15)}" y="${fs(by-.8)}" width=".12" height=".8" fill="#52525b"/><rect x="${fs(cx+.03)}" y="${fs(by-.8)}" width=".12" height=".8" fill="#52525b"/>`)}
+  else if(e.t==='speaker'){const K=SPK[e.kind]||SPK.k12,col=K[1];
+    if(e.kind==='v10'){const n=Math.max(1,Math.round(num(e.n)||4)),mh=h/n;for(let i=0;i<n;i++){const yy=y+i*mh;o.push(`<rect x="${fs(x)}" y="${fs(yy)}" width="${fs(w)}" height="${fs(mh)}" fill="#18181b" stroke="${col}" stroke-width=".02"/><circle cx="${fs(x+w*.2)}" cy="${fs(yy+mh/2)}" r="${fs(mh*.36)}" fill="#27272a" stroke="#52525b" stroke-width=".012"/><circle cx="${fs(x+w*.8)}" cy="${fs(yy+mh/2)}" r="${fs(mh*.36)}" fill="#27272a" stroke="#52525b" stroke-width=".012"/><rect x="${fs(x+w*.4)}" y="${fs(yy+mh*.3)}" width="${fs(w*.2)}" height="${fs(mh*.4)}" fill="#3f3f46"/>`)}
+      o.push(`<rect x="${fs(x-.03)}" y="${fs(y-.06)}" width="${fs(w+.06)}" height=".06" fill="#52525b"/>`)}
+    else{o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="#18181b" stroke="${col}" stroke-width=".025" rx=".02"/>`);
+      if(e.kind==='sub218'){[.27,.73].forEach(f=>o.push(`<circle cx="${fs(x+w*f)}" cy="${fs(y+h/2)}" r="${fs(Math.min(w*.22,h*.4))}" fill="#27272a" stroke="#52525b" stroke-width=".015"/>`))}
+      else if(e.kind==='sub18')o.push(`<circle cx="${fs(x+w/2)}" cy="${fs(y+h/2)}" r="${fs(Math.min(w,h)*.4)}" fill="#27272a" stroke="#52525b" stroke-width=".015"/>`);
+      else o.push(`<circle cx="${fs(x+w/2)}" cy="${fs(y+h*.62)}" r="${fs(w*.4)}" fill="#27272a" stroke="#52525b" stroke-width=".015"/><rect x="${fs(x+w*.3)}" y="${fs(y+h*.1)}" width="${fs(w*.4)}" height="${fs(h*.14)}" fill="#3f3f46"/>`)}
+    const lab=e.label||K[0].replace('Caja ','');if(w>=.5)o.push(`<text x="${fs(x+w/2)}" y="${fs(y-.08)}" font-size="${fs(Math.min(.13,w*.9/(.6*lab.length)))}" fill="${col}" text-anchor="middle">${esc(lab)}</text>`)}
+  else if(e.t==='mask'){const col=hex(e.color,'#000000'),pts=maskPts(e.shape||'circle',w,h).map(([u,v])=>`${fs(x+u*w)} ${fs(y+(1-v)*h)}`),poly='M'+pts.join(' L')+' Z';
+    if(e.hole!==false)o.push(`<path d="M${fs(x)} ${fs(y)} H${fs(x+w)} V${fs(y+h)} H${fs(x)} Z ${poly}" fill="${col}" fill-opacity=".9" fill-rule="evenodd"/><path d="${poly}" fill="none" stroke="#e2e8f0" stroke-width=".02" stroke-dasharray=".1 .06"/><rect x="${fs(x)}" y="${fs(y)}" width="${fs(w)}" height="${fs(h)}" fill="none" stroke="#64748b" stroke-width=".015"/>`);
+    else o.push(`<path d="${poly}" fill="${col}" stroke="rgba(255,255,255,.4)" stroke-width=".02"/>`);
+    if(e.label&&w>=.8)o.push(`<text x="${fs(x+w/2)}" y="${fs(y+h+.18)}" font-size="${fs(Math.min(.16,w*.9/(.6*e.label.length)))}" fill="#cbd5e1" text-anchor="middle">${esc(e.label)}</text>`)}
+  else if(e.t==='person'){const cx=x+w/2,by=-num(e.y);o.push(`<circle cx="${fs(cx)}" cy="${fs(by-1.6)}\" r=".12" fill="#52525b"/><rect x="${fs(cx-.18)}" y="${fs(by-1.45)}" width=".36" height=".7" rx=".08" fill="#52525b"/><rect x="${fs(cx-.15)}" y="${fs(by-.8)}" width=".12" height=".8" fill="#52525b"/><rect x="${fs(cx+.03)}" y="${fs(by-.8)}" width=".12" height=".8" fill="#52525b"/>`)}
   if(isSel(selId,e.id))o.push(`<rect x="${fs(x-.06)}" y="${fs(y-.06)}" width="${fs(w+.12)}" height="${fs(h+.12)}" fill="none" stroke="#f59e0b" stroke-width=".035" stroke-dasharray=".12 .08"/>`);
   const ang=num(e.ang)%360;const tr=ang?` transform="rotate(${ang} ${fs(x+w/2)} ${fs(y+h/2)})"`:'';
   return `<g data-id="${esc(e.id)}"${tr}>${o.join('')}</g>`}
 let L_RAYS=true;
-const ORDER={tower:0,truss:1,stage:2,booth:3,table:3.2,shape:3.5,screen:4,person:5,light:6};
+const ORDER={tower:0,truss:1,stage:2,booth:3,table:3.2,speaker:3.3,shape:3.5,screen:4,mask:4.5,person:5,light:6};
 const VNAME={front:'Frente',top:'Planta (vista de arriba)',side:'Costado (vista lateral)'};
 const VAX={front:['x','y'],top:['x','z'],side:['z','y']};
 function spaceOf(L,v){const W=num(L.w)||12,H=num(L.h)||6,D=num(L.dep)||6;return v==='top'?[W,D]:v==='side'?[D,H]:[W,H]}
 function uvOf(e,v){const b=box(e),x=num(e.x),y=num(e.y),z=num(e.z);return v==='top'?{u:x,v:z,du:b.w,dv:b.d}:v==='side'?{u:z,v:y,du:b.d,dv:b.h}:{u:x,v:y,du:b.w,dv:b.h}}
-const FLAT={screen:['#101a30','#38bdf8'],stage:['#34343c','#8a8a95'],booth:['#1c1c22','#a1a1aa'],truss:['rgba(196,200,208,.08)','#c4c8d0'],tower:['rgba(160,160,170,.1)','#a3a3a3'],person:['#52525b','#71717a']};
+const FLAT={screen:['#101a30','#38bdf8'],stage:['#34343c','#8a8a95'],booth:['#1c1c22','#a1a1aa'],truss:['rgba(196,200,208,.08)','#c4c8d0'],tower:['rgba(160,160,170,.1)','#a3a3a3'],person:['#52525b','#71717a'],mask:['rgba(0,0,0,.85)','#94a3b8']};
 /* planta y costado: cada elemento como su caja vista desde ese lado */
 function elFlat(e,v,selId){const{u,v:vv,du,dv}=uvOf(e,v),x=u,y=-(vv+dv),o=[];const fs=n=>n.toFixed(3);
   if(e.t==='light'){const col=(KINDS[e.kind]||KINDS.beam)[1];
@@ -387,9 +416,9 @@ function elFlat(e,v,selId){const{u,v:vv,du,dv}=uvOf(e,v),x=u,y=-(vv+dv),o=[];con
     else o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" ${e.shape==='cylinder'?`rx="${fs(Math.min(du,dv)/2)}"`:''} fill="${col}" fill-opacity="${op}" stroke="rgba(0,0,0,.35)" stroke-width=".02"/>`)}
   else if(e.t==='person'){if(v==='top')o.push(`<circle cx="${fs(x+du/2)}" cy="${fs(y+dv/2)}" r=".2" fill="#52525b"/>`);
     else{const cx=x+du/2,by=-vv;o.push(`<circle cx="${fs(cx)}" cy="${fs(by-1.6)}" r=".12" fill="#52525b"/><rect x="${fs(cx-.13)}" y="${fs(by-1.45)}" width=".26" height="1.45" rx=".08" fill="#52525b"/>`)}}
-  else{const c=FLAT[e.t]||['#222','#888'];o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="${c[0]}" stroke="${c[1]}" stroke-width=".03"/>`);
+  else{const c=e.t==='speaker'?['#18181b',(SPK[e.kind]||SPK.k12)[1]]:FLAT[e.t]||['#222','#888'];o.push(`<rect x="${fs(x)}" y="${fs(y)}" width="${fs(du)}" height="${fs(dv)}" fill="${c[0]}" stroke="${c[1]}" stroke-width=".03"/>`);
     if(e.t==='truss'||e.t==='tower')o.push(`<path d="M${fs(x)} ${fs(y)} L${fs(x+du)} ${fs(y+dv)} M${fs(x+du)} ${fs(y)} L${fs(x)} ${fs(y+dv)}" stroke="${c[1]}" stroke-width=".012" opacity=".6"/>`);
-    const lab=e.t==='screen'?(e.label||'Pantalla')+' '+fmtN(box(e).w)+'×'+fmtN(box(e).h):e.t==='stage'?'Escenario h '+fmtN(box(e).h):e.t==='booth'?'Cabina':e.t==='tower'?'Layher':'';
+    const lab=e.t==='screen'?(e.label||'Pantalla')+' '+fmtN(box(e).w)+'×'+fmtN(box(e).h):e.t==='stage'?'Escenario h '+fmtN(box(e).h):e.t==='booth'?'Cabina':e.t==='tower'?'Layher':e.t==='speaker'?(e.kind==='v10'?'V10':e.kind==='k12'?'K12':'Sub'):'';
     if(lab&&du>=.8){const f=Math.min(.2,du*.9/(.6*lab.length));const inside=dv>=f*1.6;o.push(`<text x="${fs(x+du/2)}" y="${fs(inside?y+dv/2+f*.35:y-.06)}" font-size="${fs(f)}" fill="${e.t==='screen'?'#7dd3fc':'#d4d4d8'}" text-anchor="middle">${esc(lab)}</text>`)}}
   if(isSel(selId,e.id))o.push(`<rect x="${fs(x-.06)}" y="${fs(y-.06)}" width="${fs(du+.12)}" height="${fs(dv+.12)}" fill="none" stroke="#f59e0b" stroke-width=".035" stroke-dasharray=".12 .08"/>`);
   const yw=v==='top'?yawOf(e):0;return `<g data-id="${esc(e.id)}"${yw?` transform="rotate(${yw} ${fs(x+du/2)} ${fs(y+dv/2)})"`:''}>${o.join('')}</g>`}
@@ -434,6 +463,14 @@ function buildScene(L){const T=THREE,sc=new T.Scene(),W=num(L.w)||12,D=num(L.dep
       else if(e.shape==='cone')add(new T.ConeGeometry(b.w/2,b.h,24),m);
       else if(e.shape==='cylinder'){const sd=shapeDims(e),me=add(new T.CylinderGeometry(sd.diam/2,sd.diam/2,sd.len,24),m);if(a==='x')me.rotation.z=Math.PI/2;else if(a==='z')me.rotation.x=Math.PI/2}
       else add(new T.BoxGeometry(b.w,b.h,b.d),m)}
+    else if(e.t==='speaker'){const K=SPK[e.kind]||SPK.k12,cab=mat('#1c1c1f'),gr=mat('#2a2a2e',{roughness:.95});
+      if(e.kind==='v10'){const n=Math.max(1,Math.round(num(e.n)||4)),sp=num(e.splay??3)*Math.PI/180;let yy=b.h/2,zz=0,a=0;
+        for(let i=0;i<n;i++){const m_=add(new T.BoxGeometry(b.w,V10H*.97,b.d),cab,'V10 módulo '+(i+1));m_.rotation.x=a;m_.position.set(0,yy-V10H/2*Math.cos(a),zz+V10H/2*Math.sin(a));yy-=V10H*Math.cos(a);zz+=V10H*Math.sin(a);a+=sp;}
+        add(new T.BoxGeometry(b.w+.06,.05,b.d*.9),mat('#3f3f46'),'Bumper').position.y=b.h/2+.03}
+      else{add(new T.BoxGeometry(b.w,b.h,b.d),cab);const f=add(new T.PlaneGeometry(b.w*.92,b.h*.9),gr,g.name+' (rejilla)');f.position.z=b.d/2+.002}}
+    else if(e.t==='mask'){const pts=maskPts(e.shape||'circle',b.w,b.h).map(([u,v])=>new T.Vector2((u-.5)*b.w,(v-.5)*b.h));let sh;
+      if(e.hole!==false){sh=new T.Shape([new T.Vector2(-b.w/2,-b.h/2),new T.Vector2(b.w/2,-b.h/2),new T.Vector2(b.w/2,b.h/2),new T.Vector2(-b.w/2,b.h/2)]);sh.holes.push(new T.Path(pts))}else sh=new T.Shape(pts);
+      const geo=new T.ExtrudeGeometry(sh,{depth:b.d,bevelEnabled:false});geo.translate(0,0,-b.d/2);add(geo,mat(hex(e.color,'#000000'),{roughness:.9}))}
     else if(e.t==='person'){add(new T.CylinderGeometry(.18,.18,1.45,12),mat('#52525b')).position.y=-b.h/2+.725;add(new T.SphereGeometry(.12,12,10),mat('#52525b')).position.y=b.h/2-.15}
     sc.add(g)}
   return sc}
@@ -469,7 +506,10 @@ function renderLayouts(){const f=(S.lq||'').toLowerCase();
 function newLayout(base){const L=base?clone(base):{w:12,h:6,dep:6,els:[],notes:'',client:''};L.id=uid();L.name=base?(base.name+(base.template?'':' (copia)')):'Nuevo armado';L.template=false;L.createdAt=L.updatedAt=Date.now();
   if(!L.brandId)L.brandId=S.brands[0]?.id||'';
   if(!base)L.els=[{id:uid(),t:'stage',x:3,y:0,z:0,w:6,h:.6,d:3},{id:uid(),t:'screen',x:3.5,y:.6,z:2.6,w:5,h:3},{id:uid(),t:'person',x:1,y:0,z:0}];return L}
-function openLayout(id){const L=S.layouts.find(l=>l.id===id);if(!L)return;S.lay=clone(L);S.lay.els??=[];S.lay.els.forEach(normEl);S.laySel=null}
+function openLayout(id){const L=S.layouts.find(l=>l.id===id);if(!L)return;S.lay=clone(L);S.lay.els??=[];S.lay.els.forEach(normEl);S.laySel=null;
+  const W=num(S.lay.w)||12,H=num(S.lay.h)||6,D=num(S.lay.dep)||6;let n=0;/* elementos que un arrastre mandó lejos: vuelven adentro del espacio */
+  S.lay.els.forEach(e=>{const b=box(e);if(num(e.x)>W+3){e.x=+Math.max(0,W-b.w).toFixed(2);n++}if(num(e.y)>H+3){e.y=+Math.max(0,H-b.h).toFixed(2);n++}if(num(e.z)>D+3){e.z=+Math.max(0,D-b.d).toFixed(2);n++}});
+  if(n){toast('Traje de vuelta elementos que habían quedado fuera del espacio');layTouch(false)}}
 function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r=layoutSum(L);
   const n=(k,l,v,step='.25',min='0')=>`<label class="f">${l}<input type="number" step="${step}" min="${min}" data-lp="${k}" value="${esc(v)}"></label>`;
   let props='<p class="muted small" style="margin:0">Tocá un elemento del dibujo para editarlo. Arrastralo para moverlo en la vista que estés mirando (en la planta lo movés hacia atrás o adelante); con las flechas lo corrés de a 25 cm. La R lo gira (en Planta, visto de arriba; en Frente, lo inclina).</p><p class="muted small" style="margin:8px 0 0"><b>Varios a la vez:</b> arrastrá sobre un lugar vacío para encerrarlos, o tocá con Shift (o con "Seleccionar varios" activado) para sumar o sacar. Ctrl+A selecciona todo.</p>';
@@ -480,6 +520,12 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
     else if(e.t==='truss')props+=n('w','Ancho (m)',e.w)+n('h','Alto (m)',e.h);
     else if(e.t==='tower'||e.t==='booth')props+=n('w','Ancho (m)',e.w)+n('h','Alto (m)',e.h,'.05');
     else if(e.t==='shape')props+=shapeFields(e,f=>`data-lp="${f}"`);
+    else if(e.t==='speaker')props+=`<label class="f" style="grid-column:1/-1">Equipo<select data-lp="kind">${Object.entries(SPK).map(([k,v])=>`<option value="${k}" ${e.kind===k?'selected':''}>${v[0]}</option>`).join('')}</select></label>`+
+      (e.kind==='v10'?n('n','Módulos',Math.max(1,Math.round(num(e.n)||4)),'1','1')+n('splay','Ángulo entre módulos (°)',num(e.splay??3),'1'):'')+`<label class="f" style="grid-column:1/-1">Nombre (opcional)<input data-lp="label" value="${esc(e.label||'')}" placeholder="ej: PA izquierda"></label>`;
+    else if(e.t==='mask')props+=`<label class="f">Forma<select data-lp="shape">${Object.entries(MASKS).map(([k,v])=>`<option value="${k}" ${(e.shape||'circle')===k?'selected':''}>${v}</option>`).join('')}</select></label>
+      <label class="f">Tipo<select data-lp="hole"><option value="1" ${e.hole!==false?'selected':''}>Máscara (tapa todo menos la forma)</option><option value="0" ${e.hole===false?'selected':''}>Forma sólida</option></select></label>`+
+      n('w','Ancho (m)',e.w,'.05','.1')+n('h','Alto (m)',e.h,'.05','.1')+`<label class="f">Color<input type="color" data-lp="color" value="${hex(e.color,'#000000')}" style="height:40px;padding:2px"></label><label class="f">Nombre (opcional)<input data-lp="label" value="${esc(e.label||'')}" placeholder="ej: Máscara círculo"></label>
+      <div style="grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" id="mfit">Ajustar a la pantalla</button></div>`;
     else if(e.t==='table')props+=`<label class="f" style="grid-column:1/-1">Tipo<select data-lp="kind">${Object.entries(TABLES).map(([k,l])=>`<option value="${k}" ${e.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>`+
       (e.kind==='round'?n('w','Diámetro (m)',e.w,'.1','.3'):e.kind==='square'?n('w','Lado (m)',e.w,'.1','.3'):n('w','Largo (m)',e.w,'.1','.3')+n('d','Ancho (m)',e.d,'.05','.3'))+n('h','Alto de la mesa (m)',e.h,'.01')+n('seats','Lugares',e.seats,'1')+
       (e.kind==='tablon'?`<label class="f">Sillas<select data-lp="chairs"><option value="back" ${e.chairs!=='both'?'selected':''}>De un lado (mirando al público)</option><option value="both" ${e.chairs==='both'?'selected':''}>De los dos lados</option></select></label>`:'')+
@@ -490,10 +536,10 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
     <div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">Inclinar (visto de frente)</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px">
       <button class="btn sm" data-turn="-15" title="Inclinar a la izquierda">⟲ 15°</button><input type="number" step="5" data-lp="ang" value="${esc(num(e.ang))}" aria-label="Inclinación en grados" style="width:74px">°<button class="btn sm" data-turn="15" title="Inclinar a la derecha">⟳ 15°</button><button class="btn sm ghost" data-turn="0">Derecho</button></div></div>
     ${e.t==='screen'?`<p class="small" style="margin:8px 0 0"><b>${fmtN(b.w)} × ${fmtN(b.h)} m</b> · ${fmtN(b.w*b.h)} m²</p>`:''}
-    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm x" id="delel">Eliminar</button></div>
+    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="dupel">Duplicar</button><button class="btn sm" id="mirel" title="Copia al otro lado, en espejo (para sonido, torres, luces)">Copiar en espejo</button><button class="btn sm x" id="delel">Eliminar</button></div>
     <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:600">Repetir en grilla (techos, filas)</summary><div class="grid" style="margin-top:8px"><label class="f">A lo ancho<input type="number" min="1" step="1" id="repx" value="4"></label><label class="f">Hacia atrás<input type="number" min="1" step="1" id="repz" value="1"></label><label class="f">Separación (m)<input type="number" min="0" step=".05" id="repg" value=".5"></label></div><button class="btn sm" id="repgo" style="margin-top:8px">Repetir</button><p class="muted small" style="margin:6px 0 0">Crea copias a la derecha y hacia atrás de este elemento.</p></details>`}
-  const mids=layIds();if(mids.length>1){const els=layEls(),nm=e=>e.t==='light'?(KINDS[e.kind]?.[0]||'Luz'):e.label||(e.t==='shape'?SHAPES[e.shape]?.split(' /')[0]:e.t==='table'?TABLES[e.kind]:TNAME[e.t]);
-    const cnt={};els.forEach(e=>{const k=nm(e);cnt[k]=(cnt[k]||0)+1});const hasCol=els.some(e=>e.t==='shape'||e.t==='table');const B=(a,l,t='')=>`<button class="btn sm" data-mop="${a}" ${t?`title="${t}"`:''}>${l}</button>`;
+  const mids=layIds();if(mids.length>1){const els=layEls(),nm=e=>e.t==='light'?(KINDS[e.kind]?.[0]||'Luz'):e.label||(e.t==='shape'?SHAPES[e.shape]?.split(' /')[0]:e.t==='table'?TABLES[e.kind]:e.t==='speaker'?(SPK[e.kind]||SPK.k12)[0]:e.t==='mask'?MASKS[e.shape||'circle']:TNAME[e.t]);
+    const cnt={};els.forEach(e=>{const k=nm(e);cnt[k]=(cnt[k]||0)+1});const hasCol=els.some(e=>e.t==='shape'||e.t==='table'||e.t==='mask');const B=(a,l,t='')=>`<button class="btn sm" data-mop="${a}" ${t?`title="${t}"`:''}>${l}</button>`;
     const row=(l,h)=>`<div class="f" style="margin-top:10px"><span style="font-size:12.5px;font-weight:600;color:var(--mut)">${l}</span><div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">${h}</div></div>`;
     props=`<h3>${mids.length} elementos seleccionados</h3><p class="small" style="margin:0 0 4px">${Object.entries(cnt).map(([k,n])=>`${n} × ${esc(k)}`).join(' · ')}</p><p class="muted small" style="margin:0">Arrastrá cualquiera para moverlos juntos, o usá las flechas.</p>`+
       row('Girar cada uno (visto de arriba)',B('yaw:-90','⟲ 90°')+B('yaw:-15','⟲ 15°')+B('yaw:15','⟳ 15°')+B('yaw:90','⟳ 90°'))+
@@ -509,7 +555,8 @@ function renderDesigner(){const L=S.lay,e=L.els.find(x=>x.id===S.laySel);const r
      <button class="btn sm" data-add="screen">+ Pantalla</button><button class="btn sm" data-add="stage">+ Escenario</button><button class="btn sm" data-add="booth">+ Cabina DJ</button>
      <button class="btn sm" data-add="light:beam">+ Beam</button><button class="btn sm" data-add="light:mstrobe">+ Cabezal strobo</button><button class="btn sm" data-add="light:strobe">+ Strobo</button><button class="btn sm" data-add="light:spot">+ Spot</button>
      <button class="btn sm" data-add="tower">+ Torre Layher</button><button class="btn sm" data-add="truss">+ Truss</button><button class="btn sm" data-add="person">+ Persona</button></div>
-    <div class="tools"><span class="muted small" style="align-self:center">Mesas:</span><button class="btn sm" data-add="table:tablon">+ Mesa principal</button><button class="btn sm" data-add="table:round">+ Mesa redonda</button><button class="btn sm" data-add="table:square">+ Mesa cuadrada</button><span class="muted small" style="align-self:center;margin-left:8px">Formas:</span>${Object.entries(SHAPES).map(([k,l])=>`<button class="btn sm" data-add="shape:${k}">+ ${l.split(' /')[0]}</button>`).join('')}</div>
+    <div class="tools"><span class="muted small" style="align-self:center">Sonido:</span><button class="btn sm" data-add="speaker:sub18">+ Sub 18" simple</button><button class="btn sm" data-add="speaker:sub218">+ Sub 18" doble</button><button class="btn sm" data-add="speaker:v10">+ Line array V10</button><button class="btn sm" data-add="speaker:k12">+ Caja QSC K12</button><button class="btn sm" data-add="pa:v10">+ PA V10 izq. y der.</button></div>
+    <div class="tools"><span class="muted small" style="align-self:center">Mesas:</span><button class="btn sm" data-add="table:tablon">+ Mesa principal</button><button class="btn sm" data-add="table:round">+ Mesa redonda</button><button class="btn sm" data-add="table:square">+ Mesa cuadrada</button><span class="muted small" style="align-self:center;margin-left:8px">Formas:</span>${Object.entries(SHAPES).map(([k,l])=>`<button class="btn sm" data-add="shape:${k}">+ ${l.split(' /')[0]}</button>`).join('')}<button class="btn sm" data-add="mask:circle" title="Forma plana para recortar la pantalla">+ Máscara</button></div>
     <div class="vtabs">${[['front','Frente'],['top','Planta'],['side','Costado'],['3d','3D']].map(([k,l])=>`<button class="${(S.lview||'front')===k?'on':''}" data-lview="${k}">${l}</button>`).join('')}${S.lview!=='3d'?`<button id="lmulti" class="${S.layMulti?'on':''}" style="margin-left:6px" title="Cada toque suma o saca un elemento">☐ Seleccionar varios</button><button id="lall">Todo</button>`:''}${S.lview==='3d'?'<button id="lrec" style="margin-left:6px">🎥 Grabar recorrido</button><span class="muted small">Arrastrá para girar · rueda o pellizco para acercar</span>':''}</div>
     <div class="cv" id="cv"></div>
     <div class="card sec" style="margin-top:12px"><div class="grid"><label class="f">Nombre del armado<input data-lk="name" value="${esc(L.name||'')}"></label>
@@ -527,6 +574,7 @@ function sumHTML(L){const r=layoutSum(L);return `<h3>Resumen</h3>${r.screens.map
      ${Object.entries(r.lights).map(([k,c])=>`<div class="sumrow"><span>${esc(KINDS[k]?.[0]||k)}</span><b>${c}</b></div>`).join('')}
      ${r.tables?`<div class="sumrow"><span>Mesas (lugares)</span><b>${r.tables} (${r.seats})</b></div>`:''}
      ${Object.entries(r.shapes).map(([k,c])=>`<div class="sumrow"><span>${esc(k.split(' /')[0])}</span><b>${c}</b></div>`).join('')}
+     ${Object.entries(r.spk).map(([k,c])=>`<div class="sumrow"><span>${esc(SPK[k][0])}${k==='v10'?' (módulos)':''}</span><b>${c}</b></div>`).join('')}${r.masks?`<div class="sumrow"><span>Máscaras / formas planas</span><b>${r.masks}</b></div>`:''}
      ${r.trussM?`<div class="sumrow"><span>Truss</span><b>${fmtN(r.trussM)} m</b></div>`:''}${r.towers?`<div class="sumrow"><span>Torres Layher</span><b>${r.towers}</b></div>`:''}${r.booths?`<div class="sumrow"><span>Cabina DJ</span><b>${r.booths}</b></div>`:''}
      ${!L.els.length?'<p class="muted small">Vacío.</p>':''}${stockCheckHTML(L)}`}
 function drawCanvas(){const ls=$('#lsum');if(ls&&S.lay)ls.innerHTML=sumHTML(S.lay);const cv=$('#cv');if(!cv||!S.lay)return;if(S.lview==='3d'){clearTimeout(S.d3t);S.d3t=setTimeout(draw3D,60);return}cv.innerHTML=layoutSVG(S.lay,{sel:new Set(layIds()),edit:true,view:S.lview||'front'})}
@@ -537,7 +585,15 @@ function addEl(spec){const L=S.lay,[t,kind]=spec.split(':'),W=num(L.w)||12;let e
   if(t==='shape'){const D=SDEF[kind]||SDEF.box;Object.assign(e,{shape:kind,axis:'y',w:D.w,h:D.h,d:D.d,y:D.y||0,x:W/2-D.w/2,z:1,color:kind==='sphere'?'#e2e8f0':'#a1a1aa',finish:kind==='sphere'?'espejado':'mate'})}
   if(t==='screen')Object.assign(e,{w:3,h:2,y:1,x:W/2-1.5,z:2});else if(t==='stage')Object.assign(e,{w:3,h:.5,d:2.4});else if(t==='booth')Object.assign(e,{w:1.5,h:1.1,x:W/2-.75});
   else if(t==='light')Object.assign(e,{kind,x:W/2-.2});else if(t==='tower')Object.assign(e,{w:2.5,h:4});else if(t==='truss')Object.assign(e,{w:6,h:.3,y:4.5,x:W/2-3});else if(t==='person')e.x=.5;
+  if(t==='speaker'){const D=(SPK[kind]||SPK.k12)[3];Object.assign(e,{kind,w:D.w,h:D.h,d:D.d,x:+(W/2-D.w/2).toFixed(2),z:.3});
+    if(kind==='v10'){Object.assign(e,{n:4,splay:3,h:V10H*4,y:+Math.max(0,Math.min(num(L.h)||6,4.5)-V10H*4).toFixed(2)})}
+    if(kind==='k12'){const st=L.els.filter(x=>x.t==='stage').sort((a,b)=>num(b.h)-num(a.h))[0];if(st)e.y=num(st.h)}}
+  if(t==='mask'){const scr=L.els.find(x=>x.id===S.laySel&&x.t==='screen')||L.els.filter(x=>x.t==='screen').sort((a,b)=>num(b.w)*num(b.h)-num(a.w)*num(a.h))[0];
+    Object.assign(e,{shape:kind||'circle',hole:true,color:'#000000',d:.05},scr?{x:num(scr.x),y:num(scr.y),w:num(scr.w),h:num(scr.h),z:+Math.max(0,num(scr.z)-.06).toFixed(2),yaw:num(scr.yaw)}:{w:3,h:2,y:1,x:W/2-1.5,z:1})}
   L.els.push(e);S.laySel=e.id;layTouch(true)}
+function addPA(){const L=S.lay,W=num(L.w)||12,H=num(L.h)||6,D=SPK.v10[3],y=+Math.max(0,Math.min(H,4.5)-V10H*4).toFixed(2),ids=[];
+  [[.3,'PA izquierda'],[W-.3-D.w,'PA derecha']].forEach(([x,label])=>{const e={id:uid(),t:'speaker',kind:'v10',n:4,splay:3,w:D.w,h:V10H*4,d:D.d,x:+x.toFixed(2),y,z:.3,ang:0,label};L.els.push(e);ids.push(e.id)});
+  setMulti('laySel','layMore',ids);layTouch(true);toast('Dos arrays de 4 módulos: cambiá "Módulos" a 3 si va de a 3')}
 const layIds=()=>S.lay&&S.laySel?[...new Set([S.laySel,...S.layMore])].filter(id=>S.lay.els.some(x=>x.id===id)):[];
 const layEls=()=>layIds().map(id=>S.lay.els.find(x=>x.id===id));
 function extOf(e){const b=box(e),p=projBox(e),w=p?p.W:b.w,d=p?p.D:b.d,cx=num(e.x)+b.w/2,cz=num(e.z)+b.d/2;return{x0:cx-w/2,x1:cx+w/2,z0:cz-d/2,z1:cz+d/2,cx,cz}}
@@ -577,8 +633,8 @@ app.addEventListener('pointerdown',e=>{const g=e.target.closest('#cvs [data-id]'
   if(add){if(inSel)toggleOff=true;else{setMulti('laySel','layMore',[...ids,el.id]);renderDesigner()}}
   else if(inSel&&ids.length>1)solo=true;
   else if(S.laySel!==el.id){S.laySel=el.id;renderDesigner()}
-  const pt=svgPt(svg,e),ax=VAX[S.lview||'front']||VAX.front,els=layEls().length?layEls():[el];
-  drag={el,els,orig:els.map(x=>[num(x[ax[0]]),num(x[ax[1]])]),ax,sx:pt.x,sy:pt.y,moved:false,svg:$('#cvs'),toggleOff,solo};
+  const cvs=$('#cvs'),pt=svgPt(cvs,e),ax=VAX[S.lview||'front']||VAX.front,els=layEls().length?layEls():[el];
+  drag={el,els,orig:els.map(x=>[num(x[ax[0]]),num(x[ax[1]])]),ax,sx:pt.x,sy:pt.y,moved:false,svg:cvs,toggleOff,solo};
   try{drag.svg.setPointerCapture?.(e.pointerId)}catch(_){}});
 app.addEventListener('pointermove',e=>{if(band&&band.kind==='lay'){bandMove(e);return}if(!drag)return;const pt=svgPt(drag.svg,e),fine=drag.els.every(x=>x.t==='light'||x.t==='person'),s=fine?.05:.25;
   const mx=Math.min(...drag.orig.map(o=>o[0])),my=Math.min(...drag.orig.map(o=>o[1]));
@@ -948,14 +1004,14 @@ function renderStock(){const tab=S.stab||'disp';
 /* armado contra el stock total (sin fecha) */
 function stockCheckHTML(L){const r=layoutSum(L),rows=[];const add=(it,need,label)=>{if(!need)return;const have=it?stockOf(it):0;rows.push(`<div class="sumrow"><span>${esc(label)}${it?'':' <span class="muted">(sin ítem en Precios)</span>'}</span><b class="${it&&have>=need?'':'stk-t'}">${fmtN(need)} / ${fmtN(have)}</b></div>`)};
   add(findItem(/pantalla/i),r.m2,'Pantalla (m²)');add(findItem(/escenario|tarima/i),r.stageM2,'Escenario (m²)');
-  Object.entries(r.lights).forEach(([k,c])=>add(findItem(KINDS[k][2]),c,KINDS[k][0]));add(findItem(/truss/i),r.trussM,'Truss (m)');add(findItem(/layher|torre/i),r.towers,'Torres Layher');
+  Object.entries(r.lights).forEach(([k,c])=>add(findItem(KINDS[k][2]),c,KINDS[k][0]));Object.entries(r.spk).forEach(([k,c])=>add(findItem(SPK[k][2]),c,SPK[k][0]+(k==='v10'?' (módulos)':'')));add(findItem(/truss/i),r.trussM,'Truss (m)');add(findItem(/layher|torre/i),r.towers,'Torres Layher');
   return rows.length?`<h3 style="margin-top:14px">Contra el stock total</h3><p class="muted small" style="margin:0 0 4px">Usa / tenemos (sin mirar fechas).</p>${rows.join('')}`:''}
 
 /* pasar al presupuesto */
 const findItem=re=>S.items.find(i=>re.test(i.name||''));
 async function toQuote(){const L=S.lay,r=layoutSum(L);
   const rows=[];if(r.screens.length)rows.push(['screen','Pantallas LED',findItem(/pantalla/i)]);if(r.stages.length)rows.push(['stage','Escenarios',findItem(/escenario|tarima/i)]);
-  Object.keys(r.lights).forEach(k=>rows.push(['light:'+k,KINDS[k][0],findItem(KINDS[k][2])]));if(r.trussM)rows.push(['truss','Truss',findItem(/truss/i)]);if(r.towers)rows.push(['tower','Torres Layher',findItem(/layher|torre/i)]);if(r.booths)rows.push(['booth','Cabina DJ',findItem(/cabina/i)]);
+  Object.keys(r.lights).forEach(k=>rows.push(['light:'+k,KINDS[k][0],findItem(KINDS[k][2])]));Object.keys(r.spk).forEach(k=>rows.push(['spk:'+k,SPK[k][0],findItem(SPK[k][2])]));if(r.trussM)rows.push(['truss','Truss',findItem(/truss/i)]);if(r.towers)rows.push(['tower','Torres Layher',findItem(/layher|torre/i)]);if(r.booths)rows.push(['booth','Cabina DJ',findItem(/cabina/i)]);
   if(!rows.length)return toast('El armado está vacío');
   const qs=[...S.quotes].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
   const box_=document.createElement('div');
@@ -974,6 +1030,7 @@ async function toQuote(){const L=S.lay,r=layoutSum(L);
   r.screens.forEach(s=>{const l=mk('screen','Pantalla LED','m²');if(l.unit==='m²'){l.w=s.w;l.h=s.h}else l.qty=1;l.note=s.label||'';lines.push(l)});
   r.stages.forEach(s=>{const l=mk('stage','Escenario','m²');if(l.unit==='m²'){l.qty=+s.m2.toFixed(2)}l.note=`${fmtN(s.w)} × ${fmtN(s.d)} m · altura ${fmtN(s.h)} m`;lines.push(l)});
   Object.entries(r.lights).forEach(([k,c])=>{const l=mk('light:'+k,KINDS[k][0],'unidad');l.qty=c;lines.push(l)});
+  Object.entries(r.spk).forEach(([k,c])=>{const l=mk('spk:'+k,SPK[k][0],'unidad');l.qty=c;if(k==='v10')l.note='módulos';lines.push(l)});
   if(r.trussM){const l=mk('truss','Truss','metro');l.qty=l.unit==='metro'?r.trussM:1;lines.push(l)}
   if(r.towers){const l=mk('tower','Torre Layher','unidad');l.qty=r.towers;lines.push(l)}
   if(r.booths){const l=mk('booth','Cabina DJ','unidad');l.qty=r.booths;lines.push(l)}
@@ -1120,7 +1177,12 @@ app.addEventListener('click',async e=>{const t=e.target.closest('button,[data-op
   if(d.srot){const[id,dl]=d.srot.split(':');const pl=S.sal.places.find(x=>x.id===id),f=pl&&plFoot(pl);if(pl&&pl.locked){toast('Está bloqueado: desbloquealo para girarlo');return}if(pl&&f){salRot(pl,dl);salTouch(true)}return}
   if(t.id==='layback'){clearTimeout(laySaveT);await put('layouts',S.lay);const L0=S.lay;S.layouts=[...S.layouts.filter(x=>x.id!==L0.id),L0];S.lay=null;const b=S.backTo,bs=S.backToSal;S.backTo=null;S.backToSal=null;
     if(b){openQuote(b);location.hash='#presupuestos'}else if(bs){openSalon(bs);location.hash='#salones'}render();return}
-  if(d.add){addEl(d.add);return}
+  if(d.add){if(d.add==='pa:v10')addPA();else addEl(d.add);return}
+  if(t.id==='mirel'){const el=S.lay.els.find(x=>x.id===S.laySel);if(el){const W=num(S.lay.w)||12,c=clone(el);c.id=uid();c.x=+(W-num(el.x)-box(el).w).toFixed(2);c.yaw=normDeg(-num(el.yaw));c.ang=normDeg(-num(el.ang));
+    if(/izq/i.test(c.label||''))c.label=c.label.replace(/izquierda/i,'derecha').replace(/izq\./i,'der.');else if(/der/i.test(c.label||''))c.label=c.label.replace(/derecha/i,'izquierda').replace(/der\./i,'izq.');
+    S.lay.els.push(c);S.laySel=c.id;layTouch(true)}return}
+  if(t.id==='mfit'){const el=S.lay.els.find(x=>x.id===S.laySel),ex=el&&extOf(el);if(!el)return;const scr=S.lay.els.filter(x=>x.t==='screen').map(x=>{const r=extOf(x);return{x,dd:Math.abs(r.cx-ex.cx)+Math.abs(num(x.y)+num(x.h)/2-num(el.y)-num(el.h)/2)}}).sort((a,b)=>a.dd-b.dd)[0]?.x;
+    if(!scr)return toast('No hay pantallas en el armado');Object.assign(el,{x:num(scr.x),y:num(scr.y),w:num(scr.w),h:num(scr.h),z:+Math.max(0,num(scr.z)-.06).toFixed(2),yaw:num(scr.yaw)});layTouch(true);return}
   if(d.mop){const[op,v]=d.mop.split(':');if(op==='del'&&!await confirmar('Eliminar',`Se borran los ${layIds().length} elementos seleccionados.`))return;multiOp(op,num(v));return}
   if(t.id==='mnone'){S.laySel=null;renderDesigner();return}
   if(t.id==='lmulti'){S.layMulti=!S.layMulti;renderDesigner();return}
@@ -1166,8 +1228,8 @@ app.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(t.id==='iq'){S.iq=t.value;renderCatalog();const n=$('#iq');n.focus();n.setSelectionRange(n.value.length,n.value.length);return}
   if(d.p&&S.cur&&t.tagName!=='SELECT'&&t.type!=='checkbox'){setP(S.cur,d.p,t.value);touch(false);return}
   if(t.id==='lq'){S.lq=t.value;renderLayouts();const n=$('#lq');n.focus();n.setSelectionRange(n.value.length,n.value.length);return}
-  if(d.mset&&S.lay){const els=layEls();if(d.mset==='color')els.filter(x=>x.t==='shape'||x.t==='table').forEach(x=>x.color=t.value);else if(t.value!=='')els.forEach(x=>x[d.mset]=Math.max(0,num(t.value)));layTouch(false);return}
-  if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;if(d.lp==='label'||d.lp==='color')el[d.lp]=t.value;else if(el.t==='table'&&d.lp==='w'&&el.kind!=='tablon'){el.w=el.d=num(t.value)}else if(el.t==='shape'&&(d.lp==='diam'||d.lp==='len'))shapeSet(el,d.lp,num(t.value));else el[d.lp]=num(t.value);layTouch(false);return}
+  if(d.mset&&S.lay){const els=layEls();if(d.mset==='color')els.filter(x=>x.t==='shape'||x.t==='table'||x.t==='mask').forEach(x=>x.color=t.value);else if(t.value!=='')els.forEach(x=>x[d.mset]=Math.max(0,num(t.value)));layTouch(false);return}
+  if(d.lp&&S.lay&&t.tagName!=='SELECT'){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')&&num(t.value)<.5)return;if(d.lp==='label'||d.lp==='color')el[d.lp]=t.value;else if(el.t==='table'&&d.lp==='w'&&el.kind!=='tablon'){el.w=el.d=num(t.value)}else if(el.t==='shape'&&(d.lp==='diam'||d.lp==='len'))shapeSet(el,d.lp,num(t.value));else if(el.t==='speaker'&&d.lp==='n'){el.n=Math.max(1,Math.min(12,Math.round(num(t.value))||1));el.h=V10H*el.n}else el[d.lp]=num(t.value);layTouch(false);return}
   if(d.so&&S.sal){const[k,id,f]=d.so.split(':');const o=(k==='zone'?S.sal.zones:k==='fixed'?S.sal.fixed:k==='furn'?S.sal.furn:S.sal.places).find(x=>x.id===id);if(!o)return;o[f]=f==='name'?t.value:num(t.value);salTouch(false);return}
   if(d.sk&&S.sal&&t.tagName!=='SELECT'){S.sal[d.sk]=t.value;salTouch(false);return}
   if(d.pe&&S.sal){const[lid,f]=d.pe.split(':'),L=S.layouts.find(l=>l.id===lid);if(!L)return;const e=L.els[0],v=num(t.value);
@@ -1188,7 +1250,7 @@ app.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   if(d.addto&&t.value){const it=S.items.find(i=>i.id===t.value);if(it){getP(S.cur,d.addto).push(itemToLine(it));touch(true)}return}
   if(d.p&&S.cur&&(t.tagName==='SELECT'||t.type==='checkbox')){const v=t.type==='checkbox'?t.checked:t.value;setP(S.cur,d.p,v);
     if(d.p==='brandId'&&!S.cur.conditions)S.cur.conditions=brandOf(v).conditions||'';touch(/adj$|currency|itemPhotos/.test(d.p));return}
-  if(d.lp&&S.lay){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(t.tagName==='SELECT'){const pd=el.t==='shape'?shapeDims(el):null;el[d.lp]=t.value;if(el.t==='shape'&&(d.lp==='shape'||d.lp==='axis'))shapeNorm(el,pd);if(el.t==='table'&&d.lp==='kind'){const D=TDEF[el.kind];el.w=D.w;el.d=D.d;el.seats=D.seats;el.chairs=D.chairs||''}layTouch(true)}else if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')){el[d.lp]=half(t.value);if(String(el[d.lp])!==t.value)t.value=el[d.lp];layTouch(false)}return}
+  if(d.lp&&S.lay){const el=S.lay.els.find(x=>x.id===S.laySel);if(!el)return;if(t.tagName==='SELECT'){const pd=el.t==='shape'?shapeDims(el):null;el[d.lp]=t.value;if(el.t==='shape'&&(d.lp==='shape'||d.lp==='axis'))shapeNorm(el,pd);if(el.t==='table'&&d.lp==='kind'){const D=TDEF[el.kind];el.w=D.w;el.d=D.d;el.seats=D.seats;el.chairs=D.chairs||''}if(el.t==='mask'&&d.lp==='hole')el.hole=t.value==='1';if(el.t==='speaker'&&d.lp==='kind'){const D=SPK[el.kind][3];el.w=D.w;el.d=D.d;el.h=el.kind==='v10'?V10H*(Math.round(num(el.n))||4):D.h;if(el.kind==='v10'){el.n=Math.round(num(el.n))||4;el.splay=el.splay??3}}layTouch(true)}else if(el.t==='screen'&&(d.lp==='w'||d.lp==='h')){el[d.lp]=half(t.value);if(String(el[d.lp])!==t.value)t.value=el[d.lp];layTouch(false)}return}
   if(d.lk&&S.lay){if(t.type==='checkbox')S.lay[d.lk]=t.checked;else if(t.tagName==='SELECT')S.lay[d.lk]=t.value;else return;layTouch(false);return}
   if(d.it){const it=S.items.find(i=>i.id===d.it);if(!it)return;it[d.k]=d.n!==undefined?num(t.value):t.value;await put('items',it);return}
   if(d.rate!==undefined){S.settings.rate=num(t.value);put('settings',{id:'main',...S.settings});return}
