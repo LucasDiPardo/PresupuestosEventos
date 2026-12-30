@@ -41,7 +41,7 @@ Cada elemento: `{id, t, x, y, z, w, h, d, ang, ...}`
 - "Repetir en grilla" copia el elemento seleccionado n veces a lo ancho y hacia atrás con una separación.
 - Selección múltiple: `S.laySel` es el principal y `S.layMore` el resto (`layIds()`, `layEls()`, `setMulti()`); asignar `S.laySel` a mano limpia `layMore` (setter en `S`). Se selecciona con recuadro (arrastrar en vacío), Shift/Ctrl+clic, el botón "Seleccionar varios" (para el celular) o Ctrl+A. `multiOp()`: girar cada uno o el conjunto, inclinar, alinear, repartir, altura y color a todos, duplicar, eliminar. Arrastre, flechas, R y Supr actúan sobre todos.
 - Pantallas viejas con `cols/rows/rot` se convierten a metros con `normEl()`.
-- En 3D/glb: eje Y arriba, metros, el frente mira a +Z. Acabado espejado con metalness .7 (con 1 el visor sin mapa de entorno lo muestra negro).
+- En 3D/glb: eje Y arriba, metros, el frente mira a +Z. La cara LED de la pantalla y la rejilla del sonido son el frente de la misma caja (material por cara `[.., .., .., .., frente, ..]`), nunca una lámina pegada adelante: en `model-viewer` con modelos grandes (salones) dos caras a 1 mm parpadean al girar. Acabado espejado con metalness .7 (con 1 el visor sin mapa de entorno lo muestra negro).
 
 ## Salón (`salones`)
 `{id, name, brandId, notes, zones:[{id,name,x,y,w,d,h}], fixed:[{id,t,name,x,y,w,d,h}], places:[{id,layoutId,x,y,rot}], furn:[{id,t,name,x,y,w,d,h,seats}]}`
